@@ -23,7 +23,7 @@
 
 - [x] Same pet on all devices, when played inside Claude
 - [x] Installable on a phone and usable offline, when self-hosted
-- [ ] Choose where to host that copy. It keeps its own pet: it cannot reach the one shared inside Claude
+- [x] That copy is deployed to GitHub Pages. It keeps its own pet: it cannot reach the one shared inside Claude
 
 No sound, by choice.
 

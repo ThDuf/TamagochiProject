@@ -9,6 +9,8 @@ The Tamagotchi name, characters and sprites belong to Bandai: never copy them in
 - `npm test`: unit tests
 - `npm run build`: type-check, then build `dist/`. Its `index.html` is self-contained; the other files only make a self-hosted copy installable and usable offline
 
+Every push to the default branch is tested and deployed to GitHub Pages (`.github/workflows/pages.yml`). The page inside Claude is updated separately, by publishing `dist/index.html`.
+
 ## Structure
 
 - `src/core/`: the pet's rules and save format. Pure functions; no clock, DOM or storage.
