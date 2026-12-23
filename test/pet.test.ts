@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advance, age, CARE, clean, DAY, feed, giveMedicine, HOUR, isAsleep, needsAttention, newEgg, play, RULES,
+  advance, age, CARE, clean, DAY, feed, giveMedicine, HOUR, isAsleep, LIFESPAN, needsAttention, newEgg, nextAdult, nextTeen,
+  play, RULES,
   scold, setClock, toggleLights, type Pet,
 } from '../src/core/pet';
 import { decode, encode } from '../src/core/save';
@@ -157,10 +158,10 @@ describe('discipline', () => {
 });
 
 describe('neglect', () => {
-  it('counts one mistake for each ignored call', () => {
+  it('counts one mistake for each hour of an ignored call', () => {
     const p = child({ hunger: 0, clock: NINE });
     expect(advance(p, CARE.ignoredCall - 1).mistakes).toBe(0);
-    expect(advance(p, 2 * HOUR).mistakes).toBe(1);
+    expect(advance(p, 3 * HOUR).mistakes).toBe(3);
   });
 
   it('survives a day left well cared for, but not two', () => {
@@ -174,19 +175,99 @@ describe('neglect', () => {
   });
 });
 
+describe('growing up', () => {
+  /** Lives through a span with every need met each quarter of an hour. */
+  const pamper = (p: Pet, time: number): Pet => {
+    const step = 15 * MIN;
+    for (let t = 0; t < time && !p.dead; t += step) {
+      p = advance(p, step);
+      if (p.dead) break;
+      if (isAsleep(p)) {
+        if (!p.lightsOff) p = toggleLights(p)!;
+        continue;
+      }
+      if (p.naughty) p = scold(p)!;
+      p = clean(p) ?? p;
+      while (p.sick) p = giveMedicine(p)!;
+      while (p.hunger < 4) p = feed(p, 'meal') ?? p;
+      while (p.happiness < 4) p = play(p, true) ?? p;
+    }
+    return p;
+  };
+
+  it('perfect care leads to the best forms and a long life', () => {
+    const teen = pamper(baby(), RULES.baby.lasts! + 3 * DAY);
+    expect(teen).toMatchObject({ stage: 'teen', form: 'budling', mistakes: 0, discipline: 4 });
+    const adult = pamper(teen, 3 * DAY);
+    expect(adult).toMatchObject({ stage: 'adult', form: 'blossom', mistakes: 0 });
+    expect(pamper(adult, LIFESPAN.blossom - DAY).dead).toBeNull();
+    const old = pamper(adult, LIFESPAN.blossom);
+    expect(old.dead).toBe('age');
+    expect(age(old)).toBe(18);
+  });
+
+  it('chooses forms by care mistakes and discipline', () => {
+    expect([nextTeen(0), nextTeen(15), nextTeen(16)]).toEqual(['budling', 'budling', 'bramble']);
+    expect(nextAdult('budling', 4, 4)).toBe('blossom');
+    expect(nextAdult('budling', 4, 3)).toBe('prickle');
+    expect(nextAdult('budling', 11, 4)).toBe('morel');
+    expect(nextAdult('bramble', 0, 4)).toBe('prickle');
+    expect(nextAdult('bramble', 0, 0)).toBe('morel');
+    expect(nextAdult('bramble', 25, 0)).toBe('thistle');
+  });
+
+  it('starts counting mistakes afresh at each stage', () => {
+    const p = advance(child({ stageTime: 3 * DAY - 1, mistakes: 20, stageMistakes: 20 }), 1);
+    expect(p).toMatchObject({ stage: 'teen', form: 'bramble', mistakes: 20, stageMistakes: 0 });
+  });
+
+  it('wakes properly if it outgrows its bedtime in the evening', () => {
+    const p = advance(child({ clock: 20.5 * HOUR, lightsOff: true, stageTime: 3 * DAY - 1 }), 1);
+    expect(p).toMatchObject({ stage: 'teen', lightsOff: false });
+    expect(isAsleep(p)).toBe(false);
+  });
+
+  it('neglect shortens an adult life', () => {
+    const adult = child({ stage: 'adult', form: 'thistle', stageTime: LIFESPAN.thistle - HOUR - 1 });
+    expect(advance(adult, HOUR / 2).dead).toBeNull();
+    expect(advance({ ...adult, stageMistakes: 1 }, 1).dead).toBe('age');
+  });
+
+  it.each([
+    ['teen', 'budling'],
+    ['adult', 'morel'],
+  ] as const)('a well-kept %s survives a day alone at any hour, and time adds up', (stage, form) => {
+    for (let hour = 0; hour < 24; hour++) {
+      const start = child({ stage, form, clock: hour * HOUR });
+      let small = start;
+      for (let i = 0; i < 960; i++) small = advance(small, 90_000);
+      expect(small.dead).toBeNull();
+      expect(advance(start, DAY)).toEqual(small);
+    }
+  });
+});
+
 describe('save', () => {
   const NOW = 1_900_000_000_000;
   const read = (text: string | null) => decode(text, NOW, () => NINE);
 
   it('round-trips', () => {
-    expect(read(encode(child(), 123))).toEqual({ version: 2, at: 123, pet: child() });
+    expect(read(encode(child(), 123))).toEqual({ version: 3, at: 123, pet: child() });
   });
 
-  it.each([null, '', '{', 'null', '{"version":3}', encode(child({ hunger: 9 }), 1), encode(child({ stage: 'toString' as never }), 1),
-    encode(child({ timers: {} as never }), 1)])(
+  it.each([null, '', '{', 'null', '{"version":4}', encode(child({ hunger: 9 }), 1), encode(child({ stage: 'toString' as never }), 1),
+    encode(child({ timers: {} as never }), 1), encode(child({ stage: 'teen' }), 1),
+    encode(child({ stage: 'adult', form: 'budling' }), 1)])(
     'rejects %s',
     (text) => expect(read(text)).toBeNull(),
   );
+
+  it('keeps a version 2 pet, which can then grow up', () => {
+    const { form, stageMistakes, ...pet } = child({ stageTime: 4 * DAY, mistakes: 2, weight: 20 });
+    const s = read(JSON.stringify({ version: 2, at: 123, pet }))!;
+    expect(s).toEqual({ version: 3, at: 123, pet: { ...pet, form: null, stageMistakes: 2 } });
+    expect(advance(s.pet, 1)).toMatchObject({ stage: 'teen', form: 'budling', weight: 20, dead: null });
+  });
 
   it('keeps a version 1 pet alive, however long it was away', () => {
     const v1 = {

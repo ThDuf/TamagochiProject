@@ -24,6 +24,8 @@ Keep these layers separate: the first two are meant to be portable to a physical
 - All timings live in `RULES` and `CARE` in `src/core/pet.ts`.
 - Everything that happens over time is a timer in `running()` / `fire()`. Needs only build up while the pet is awake.
 - A well-kept pet must survive a full day alone; tests check this.
+- Mistakes are counted per hour of an ignored call, so that more care always scores better. The limits in `nextTeen` / `nextAdult` were tuned by simulation: about 5 visits a day gives the best adult, 4 the second, 2 the worst.
+- Characters are defined in `LOOKS` in `sprites.ts`, at most 12 dots wide and 15 high.
 - Sleep follows `pet.clock`, which the device keeps on local time.
 - Changing the shape of `Pet` must not lose existing pets: bump the save version and convert old saves in `save.ts`.
 - The page must also work in a sandboxed frame: no `alert`/`confirm`, and storage may throw.

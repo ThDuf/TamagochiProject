@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, HOUR, newEgg, type Pet } from '../src/core/pet';
+import { advance, HOUR, RULES, newEgg, type Pet } from '../src/core/pet';
 import { Device, timeOfDay, type Button } from '../src/device/device';
 
 const at = (h: number, m = 0) => new Date(2030, 0, 1, h, m).getTime();
@@ -137,5 +137,25 @@ describe('care', () => {
     expect(d.pet.dead).not.toBeNull();
     press(d, 'B');
     expect(d.pet).toMatchObject({ stage: 'egg', dead: null });
+  });
+});
+
+describe('growing up', () => {
+  const nearlyTeen = () => child({ stageTime: RULES.child.lasts! - 1000 });
+
+  it('shows the change, then goes home', () => {
+    const d = new Device(nearlyTeen(), T0);
+    d.update(T0 + 1000);
+    expect(d.describe()).toBe('It is growing into a Budling');
+    d.update(T0 + 6000);
+    expect(d.describe()).toBe('Your Budling is wandering around');
+  });
+
+  it('does not interrupt a game', () => {
+    const d = new Device(nearlyTeen(), T0);
+    select(d, 'play');
+    press(d, 'B');
+    d.update(T0 + 1000);
+    expect(d.describe()).toMatch(/Round 1/);
   });
 });

@@ -1,14 +1,14 @@
 // The toy itself: three buttons, menus and what the dot screen shows.
 // Still no DOM: it is given the time and returns a Frame.
 import {
-  advance, age, canPlay, clean, DAY, feed, giveMedicine, isAsleep, isUp, MAX_DISCIPLINE, MAX_HEARTS,
+  advance, age, canPlay, clean, DAY, feed, giveMedicine, isAsleep, isUp, MAX_DISCIPLINE, MAX_HEARTS, MAX_POOPS,
   needsAttention, newEgg, play, RULES, scold, setClock, toggleLights,
   type Food, type Pet, type Stat,
 } from '../core/pet';
 import { Frame, HEIGHT, textWidth, WIDTH, type Sprite } from './frame';
 import {
-  BABY, BABY_EATING, CHILD, CHILD_ASLEEP, CHILD_EATING, CROSS, EGG, EGG_CRACKED, FOOD, GLOOM, GRAVE,
-  HEART_EMPTY, HEART_FULL, POINTER, POOP, SHOUT, SKULL, STAR, SYRINGE, WAVE, ZZZ,
+  CROSS, EGG, EGG_CRACKED, FOOD, GLOOM, GRAVE, HEART_EMPTY, HEART_FULL, LOOKS, POINTER, POOP, SHOUT, SKULL, STAR, SYRINGE, WAVE, ZZZ,
+  type Look,
 } from './sprites';
 
 export type Button = 'A' | 'B' | 'C';
@@ -28,6 +28,7 @@ const BITE = 600;
 const EATING_TIME = BITE * 4;
 const REACTION_TIME = BEAT * 3;
 const HATCHING_SOON = 10_000;
+const GROWING_TIME = 4000;
 
 const ROUNDS = 5;
 const REVEAL_TIME = 1200;
@@ -46,11 +47,12 @@ type View =
   | { name: 'guess'; round: number; wins: number }
   | { name: 'reveal'; round: number; wins: number; side: Side; right: boolean; since: number }
   | { name: 'score'; wins: number; since: number }
+  | { name: 'growing'; from: Sprite; since: number }
   | { name: 'memorial' };
 
 const HOME: View = { name: 'home' };
 /** Views that need the pet awake. */
-const UP_ONLY: readonly View['name'][] = ['food', 'eating', 'guess', 'reveal', 'score'];
+const UP_ONLY: readonly View['name'][] = ['food', 'eating', 'guess', 'reveal', 'score', 'growing'];
 
 /** Local time of day, in ms since midnight. */
 export function timeOfDay(at: number): number {
@@ -72,13 +74,19 @@ export class Device {
 
   /** Catches up with the wall clock. A clock set backwards is simply ignored. */
   update(now: number): void {
+    const before = this.pet;
     this.pet = advance(this.pet, Math.max(0, now - this.now) * this.speed);
     // At normal speed the pet lives on local time; sped up, it has days of its own.
     if (this.speed === 1 && !this.pet.dead) this.pet = setClock(this.pet, timeOfDay(now));
     this.now = now;
     this.leaveImpossibleView();
+    // Shown even if it grew while the app was closed, but never over a menu or a game.
+    if (this.pet.stage !== before.stage && isUp(this.pet) && this.view.name === 'home') {
+      this.view = { name: 'growing', from: before.stage === 'egg' ? EGG_CRACKED : lookOf(before).idle[0], since: now };
+    }
 
     const v = this.view;
+    if (v.name === 'growing' && ended(now, v.since, GROWING_TIME)) this.view = HOME;
     if (v.name === 'eating' && ended(now, v.since, EATING_TIME)) this.view = { name: 'food', cursor: FOODS.indexOf(v.food) };
     if (v.name === 'reaction' && ended(now, v.since, REACTION_TIME)) this.view = v.next;
     if (v.name === 'reveal' && ended(now, v.since, REVEAL_TIME)) this.view = this.afterReveal(v);
@@ -159,6 +167,7 @@ export class Device {
         if (button === 'C') this.view = this.afterReveal(v);
         break;
       case 'score':
+      case 'growing':
         if (button === 'C') this.view = HOME;
         break;
     }
@@ -272,16 +281,19 @@ export class Device {
     const hearts = (stat: Stat) => `${pet[stat]} of ${MAX_HEARTS} hearts`;
     switch (view.name) {
       case 'home': {
-        if (pet.dead) return `Your pet has died of ${pet.dead}`;
+        if (pet.dead) return `Your pet has died of ${pet.dead === 'age' ? 'old age' : pet.dead}`;
         if (pet.stage === 'egg') return 'An egg, waiting to hatch';
         const facts = [];
-        if (isAsleep(pet)) facts.push(`Your ${pet.stage} is asleep`);
-        else facts.push(`Your ${pet.stage} is ${pet.sick ? 'sick' : 'wandering around'}`);
+        const who = `Your ${nameOf(pet)}`;
+        if (isAsleep(pet)) facts.push(`${who} is asleep`);
+        else facts.push(`${who} is ${pet.sick ? 'sick' : 'wandering around'}`);
         if (isAsleep(pet) && pet.sick) facts.push('it is sick');
         if (pet.lightsOff) facts.push('the lights are off');
         if (pet.poops) facts.push(`${pet.poops} to clean up`);
         return facts.join(', ');
       }
+      case 'growing':
+        return `It is growing into a ${nameOf(pet)}`;
       case 'memorial':
         return `It lived to age ${age(pet)}. Start a new egg?`;
       case 'clock':
@@ -321,7 +333,7 @@ export class Device {
     const f = new Frame();
     const { pet, view, now } = this;
     const beat = Math.floor(now / BEAT);
-    const [idle, eating] = pet.stage === 'baby' ? [BABY, BABY_EATING] : [CHILD, CHILD_EATING];
+    const { idle, eating } = lookOf(pet);
     switch (view.name) {
       case 'home':
         this.drawHome(f, beat);
@@ -358,7 +370,7 @@ export class Device {
             stand(f, idle[0], 11, wiggle);
             break;
           case 'happy':
-            stand(f, idle[0], 11, false, wiggle ? 3 : 0);
+            stand(f, idle[0], 11, false, wiggle ? Math.min(3, HEIGHT - idle[0].length) : 0);
             f.draw(HEART_FULL, 25, wiggle ? 1 : 3);
             f.draw(HEART_FULL, 2, wiggle ? 3 : 1);
             break;
@@ -381,6 +393,15 @@ export class Device {
             break;
           }
         }
+        break;
+      }
+      case 'growing': {
+        // Flickers between the old shape and the new one, which wins.
+        const t = Math.max(0, now - view.since) / GROWING_TIME;
+        const grown = t > 0.75 || Math.floor(t * 16) % 2 === 1;
+        const sprite = grown ? idle[0] : view.from;
+        stand(f, sprite, Math.floor((WIDTH - spriteWidth(sprite)) / 2));
+        if (t > 0.75) for (const x of [2, 25]) f.draw(STAR[Math.floor(now / 250) % 2 ? 1 : 0], x, 3);
         break;
       }
       case 'guess':
@@ -449,21 +470,27 @@ export class Device {
       return;
     }
 
-    drawPoops(f, pet.poops);
-    if (asleep) {
-      stand(f, CHILD_ASLEEP, 0);
-      f.draw(pet.sick ? SKULL : zzz, 11, 0);
-    } else if (pet.sick) {
-      stand(f, (pet.stage === 'baby' ? BABY : CHILD)[Math.floor(beat / 2) % 2 ? 1 : 0], 0);
-      f.draw(SKULL, 11, beat % 2);
-    } else {
-      const width = pet.stage === 'baby' ? 8 : 10;
-      const free = WIDTH - Math.ceil(pet.poops / 2) * 8;
-      const { x, goingRight } = wander(beat, free - width);
-      stand(f, (pet.stage === 'baby' ? BABY : CHILD)[beat % 2 ? 1 : 0], x, goingRight);
+    const { idle, asleep: sleeping } = lookOf(pet);
+    const width = spriteWidth(idle[0]);
+    const badge = pet.sick ? SKULL : asleep ? zzz : null;
+    if (!badge) {
+      drawPoops(f, pet.poops);
+      const { x, goingRight } = wander(beat, WIDTH - Math.ceil(pet.poops / 2) * 8 - width);
+      stand(f, idle[beat % 2 ? 1 : 0], x, goingRight);
+      return;
     }
+    // Too ill or sleepy to walk. The badge takes turns with the poop in its place, if any.
+    const showBadge = pet.poops < MAX_POOPS || beat % 4 < 2;
+    drawPoops(f, showBadge ? Math.min(pet.poops, MAX_POOPS - 1) : pet.poops);
+    stand(f, asleep ? sleeping : idle[Math.floor(beat / 2) % 2 ? 1 : 0], 0);
+    if (showBadge) f.draw(badge, width + 1, 0);
   }
 }
+
+const lookOf = (pet: Pet): Look => LOOKS[pet.form ?? (pet.stage === 'baby' ? 'baby' : 'child')];
+
+const nameOf = (pet: Pet): string =>
+  pet.form ? pet.form[0]!.toUpperCase() + pet.form.slice(1) : pet.stage;
 
 const isWin = (wins: number) => wins * 2 > ROUNDS;
 
@@ -484,10 +511,12 @@ function drawPoops(f: Frame, count: number, shift = 0): void {
   }
 }
 
+/** Without the blank columns some sprites carry on the right. */
+const spriteWidth = (sprite: Sprite): number => Math.max(...sprite.map((r) => r.lastIndexOf('#') + 1));
+
 /** Draws a sprite standing on the bottom edge, or `up` dots above it. */
 function stand(f: Frame, sprite: Sprite, x: number, flip = false, up = 0): void {
-  // Sprites may carry blank columns on the right; trim them so flipping stays in place.
-  const width = Math.max(...sprite.map((r) => r.lastIndexOf('#') + 1));
+  const width = spriteWidth(sprite); // so that flipping stays in place
   f.draw(sprite.map((r) => r.slice(0, width)), x, HEIGHT - sprite.length - up, flip);
 }
 

@@ -1,3 +1,4 @@
+import type { Form } from '../core/pet';
 import type { Sprite } from './frame';
 
 // Original characters. Side-looking sprites face left.
@@ -33,7 +34,7 @@ export const EGG_CRACKED: Sprite = [
 ];
 
 /** Seedling, the baby: a round seed with one leaf. */
-export const BABY: readonly [Sprite, Sprite] = [
+const BABY: readonly [Sprite, Sprite] = [
   [
     '...##...',
     '...#....',
@@ -57,7 +58,7 @@ export const BABY: readonly [Sprite, Sprite] = [
 ];
 
 /** Sprout, the child: two leaves and feet. */
-export const CHILD: readonly [Sprite, Sprite] = [
+const CHILD: readonly [Sprite, Sprite] = [
   [
     '.##...##....',
     '.###.###....',
@@ -88,7 +89,7 @@ export const CHILD: readonly [Sprite, Sprite] = [
   ],
 ];
 
-export const BABY_EATING: Sprite = [
+const BABY_EATING: Sprite = [
   '...##...',
   '...#....',
   '..####..',
@@ -99,7 +100,7 @@ export const BABY_EATING: Sprite = [
   '..####..',
 ];
 
-export const CHILD_EATING: Sprite = [
+const CHILD_EATING: Sprite = [
   '.##...##....',
   '.###.###....',
   '...###......',
@@ -132,7 +133,7 @@ export const HEART_FULL: Sprite = ['.#.#.', '#####', '#####', '.###.', '..#..'];
 export const HEART_EMPTY: Sprite = ['.#.#.', '#.#.#', '#...#', '.#.#.', '..#..'];
 export const POINTER: Sprite = ['#..', '##.', '###', '##.', '#..'];
 
-export const CHILD_ASLEEP: Sprite = [
+const CHILD_ASLEEP: Sprite = [
   '............',
   '.##...##....',
   '.###.###....',
@@ -145,6 +146,158 @@ export const CHILD_ASLEEP: Sprite = [
   '.#......#...',
   '..######....',
 ];
+
+/** Everything a character needs to be drawn. */
+export interface Look {
+  idle: readonly [Sprite, Sprite];
+  eating: Sprite;
+  asleep: Sprite;
+}
+
+/**
+ * Builds a character from one drawing. The second idle frame drops row `bob`, so it bounces;
+ * the other poses replace a few rows.
+ */
+function look(body: Sprite, bob: number, eating: Record<number, string>, asleep: Record<number, string>): Look {
+  const pose = (rows: Record<number, string>): Sprite => body.map((row, y) => rows[y] ?? row);
+  return { idle: [body, body.filter((_, y) => y !== bob)], eating: pose(eating), asleep: pose(asleep) };
+}
+
+export const LOOKS: Record<'baby' | 'child' | Form, Look> = {
+  baby: { idle: BABY, eating: BABY_EATING, asleep: BABY[1] },
+  child: { idle: CHILD, eating: CHILD_EATING, asleep: CHILD_ASLEEP },
+
+  // Teens. Budling: a neat bud on top.
+  budling: look(
+    [
+      '....##....',
+      '...####...',
+      '...####...',
+      '.#..##..#.',
+      '.##.##.##.',
+      '..######..',
+      '.#......#.',
+      '#.#..#...#',
+      '#.#..#...#',
+      '#........#',
+      '#.###....#',
+      '.#......#.',
+      '..######..',
+      '..##..##..',
+    ],
+    9,
+    { 9: '####.....#', 10: '...#.....#', 11: '####....#.' },
+    { 7: '#........#', 8: '#.##.##..#' },
+  ),
+  // Bramble: spiky and cross.
+  bramble: look(
+    [
+      '#..#..#..#',
+      '##.##.##.#',
+      '.########.',
+      '#........#',
+      '#.#...#..#',
+      '#..#.#...#',
+      '#..#.#...#',
+      '#........#',
+      '#..##....#',
+      '#.#..#...#',
+      '.########.',
+      '..#....#..',
+    ],
+    7,
+    { 7: '####.....#', 8: '...#.....#', 9: '####.....#' },
+    { 4: '#........#', 5: '#........#', 6: '#.##.##..#' },
+  ),
+
+  // Adults, from best to worst care. Blossom: a flower.
+  blossom: look(
+    [
+      '...##..##...',
+      '..#..##..#..',
+      '.##......##.',
+      '#..........#',
+      '#..#..#....#',
+      '.#.#..#...#.',
+      '#..........#',
+      '#...##.....#',
+      '.##......##.',
+      '..#..##..#..',
+      '...######...',
+      '##...##...##',
+      '.###.##.###.',
+      '...######...',
+      '...##..##...',
+    ],
+    11,
+    { 6: '#..###.....#', 7: '#..###.....#' },
+    { 4: '#..........#', 5: '.#.##.##..#.' },
+  ),
+  // Prickle: a cactus.
+  prickle: look(
+    [
+      '.....##.....',
+      '....####....',
+      '...#....#...',
+      '..#......#..',
+      '..#.#..#.#..',
+      '#.#.#..#.#.#',
+      '###......###',
+      '#.#.##...#.#',
+      '#.#......#.#',
+      '.##......##.',
+      '..#......#..',
+      '..#......#..',
+      '..########..',
+      '..##....##..',
+    ],
+    11,
+    { 7: '#.#.###..#.#', 8: '#.#.###..#.#' },
+    { 4: '..#......#..', 5: '#.###..###.#' },
+  ),
+  // Morel: a mushroom, a little dull.
+  morel: look(
+    [
+      '...######...',
+      '.##..##..##.',
+      '#...#..#...#',
+      '#.#..##..#.#',
+      '#..........#',
+      '.##########.',
+      '..#......#..',
+      '..#.#..#.#..',
+      '..#......#..',
+      '..#.####.#..',
+      '..#......#..',
+      '...######...',
+      '...#....#...',
+    ],
+    8,
+    { 9: '..#.###..#..', 10: '..#.###..#..' },
+    { 7: '..###..###..' },
+  ),
+  // Thistle: a scruffy weed with one tooth.
+  thistle: look(
+    [
+      '#..#..#..#..',
+      '.#.#..#.#..#',
+      '..#.##.#..#.',
+      '#..####..#..',
+      '.########.##',
+      '#.........#.',
+      '#.###.##..#.',
+      '#..#...#..#.',
+      '#.........#.',
+      '#.#####...#.',
+      '#..#......#.',
+      '.#########..',
+      '..##...##...',
+    ],
+    8,
+    { 10: '#.#####...#.' },
+    { 6: '#.........#.', 7: '#.###.##..#.' },
+  ),
+};
 
 export const ZZZ: readonly [Sprite, Sprite] = [
   ['.....####', '.......#.', '......#..', '###..####', '..#......', '.#.......', '###......'],

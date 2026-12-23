@@ -13,12 +13,16 @@ export const MIN_WEIGHT = 5;
 export const MAX_WEIGHT = 99;
 export const MEDICINE_DOSES = 2;
 
-export type Stage = 'egg' | 'baby' | 'child';
+export type Stage = 'egg' | 'baby' | 'child' | 'teen' | 'adult';
+/** What the pet grew into. Younger stages have a single form. */
+export type TeenForm = 'budling' | 'bramble';
+export type AdultForm = 'blossom' | 'prickle' | 'morel' | 'thistle';
+export type Form = TeenForm | AdultForm;
 export type Stat = 'hunger' | 'happiness';
-export type Cause = 'hunger' | 'sickness';
+export type Cause = 'hunger' | 'sickness' | 'age';
 
 interface StageRules {
-  /** How long the stage lasts, or null if nothing follows it yet. */
+  /** How long the stage lasts, or null if that depends on the form. */
   lasts: number | null;
   next: Stage | null;
   /** Time to lose one heart, or null if the stage has no needs. */
@@ -43,26 +47,70 @@ export const RULES: Record<Stage, StageRules> = {
     mischief: null,
   },
   child: {
-    lasts: null,
-    next: null,
+    lasts: 3 * DAY,
+    next: 'teen',
     heartLoss: { hunger: 50 * MINUTE, happiness: 60 * MINUTE },
     poop: 3 * HOUR,
     sleep: { bed: 20 * HOUR, wake: 9 * HOUR },
     mischief: 3 * HOUR,
   },
+  teen: {
+    lasts: 3 * DAY,
+    next: 'adult',
+    heartLoss: { hunger: 70 * MINUTE, happiness: 80 * MINUTE },
+    poop: 3 * HOUR,
+    sleep: { bed: 21 * HOUR, wake: 9 * HOUR },
+    mischief: 3 * HOUR,
+  },
+  adult: {
+    lasts: null,
+    next: null,
+    heartLoss: { hunger: 90 * MINUTE, happiness: 100 * MINUTE },
+    poop: 4 * HOUR,
+    sleep: { bed: 22 * HOUR, wake: 8 * HOUR },
+    mischief: null,
+  },
 };
 
+/** How long each adult lives as an adult, if it is never neglected. */
+export const LIFESPAN: Record<AdultForm, number> = {
+  blossom: 12 * DAY,
+  prickle: 10 * DAY,
+  morel: 8 * DAY,
+  thistle: 6 * DAY,
+};
+/** What each care mistake takes off an adult's life. */
+const MISTAKE_COST = HOUR;
+
+/**
+ * Care mistakes made during the child or teen stage decide the next form. The limits
+ * allow for an owner who looks in a few times a day, since the page cannot call them.
+ */
+export function nextTeen(mistakes: number): TeenForm {
+  return mistakes <= 15 ? 'budling' : 'bramble';
+}
+
+export function nextAdult(teen: TeenForm, mistakes: number, discipline: number): AdultForm {
+  if (teen === 'budling') {
+    if (mistakes <= 4 && discipline >= MAX_DISCIPLINE) return 'blossom';
+    return mistakes <= 10 ? 'prickle' : 'morel';
+  }
+  // A bad start can be made up for, though not entirely.
+  if (mistakes <= 4 && discipline >= 3) return 'prickle';
+  return mistakes <= 24 ? 'morel' : 'thistle';
+}
+
 export const CARE = {
-  /** A call left unanswered this long is a care mistake. */
-  ignoredCall: 30 * MINUTE,
+  /** Every such stretch of an unanswered call is a care mistake; lights count once a night. */
+  ignoredCall: 60 * MINUTE,
   /** Every so many care mistakes, the pet falls sick. */
-  mistakesToSick: 3,
+  mistakesToSick: 8,
   /** A dirty floor makes the pet sick after this long. */
   messToSick: 3 * HOUR,
   /** Snacks not balanced by meals that make the pet sick. */
   sweetsToSick: 6,
   /** How long a call for no reason goes on. */
-  tantrum: 20 * MINUTE,
+  tantrum: 60 * MINUTE,
   starvation: 12 * HOUR,
   untreatedSickness: 12 * HOUR,
 };
@@ -75,6 +123,8 @@ export type Timer = (typeof TIMERS)[number];
 
 export interface Pet {
   stage: Stage;
+  /** Null until the teen stage. */
+  form: Form | null;
   /** Time spent in the current stage. */
   stageTime: number;
   /** Time since hatching. */
@@ -94,8 +144,9 @@ export interface Pet {
   lightsOff: boolean;
   /** Snacks not yet balanced by meals. */
   sweets: number;
-  /** Total care mistakes. Will decide what the pet grows into. */
+  /** Care mistakes in the whole life, and in the current stage. */
   mistakes: number;
+  stageMistakes: number;
   dead: Cause | null;
   timers: Record<Timer, number>;
 }
@@ -107,6 +158,7 @@ export function noTimers(): Record<Timer, number> {
 export function newEgg(clock: number): Pet {
   return {
     stage: 'egg',
+    form: null,
     stageTime: 0,
     life: 0,
     clock,
@@ -120,6 +172,7 @@ export function newEgg(clock: number): Pet {
     lightsOff: false,
     sweets: 0,
     mistakes: 0,
+    stageMistakes: 0,
     dead: null,
     timers: noTimers(),
   };
@@ -148,17 +201,21 @@ export function needsAttention(pet: Pet): boolean {
 
 /** The timers running right now, with the value at which each one fires. */
 function running(p: Pet): Partial<Record<Timer, number>> {
-  if (isAsleep(p)) return p.lightsOff ? {} : once(p, 'lightCall', CARE.ignoredCall);
+  if (isAsleep(p)) {
+    // Fires once, then waits at its limit until morning.
+    const waiting = !p.lightsOff && p.timers.lightCall < CARE.ignoredCall;
+    return waiting ? { lightCall: CARE.ignoredCall } : {};
+  }
   const rules = RULES[p.stage];
   const t: Partial<Record<Timer, number>> = {};
   if (rules.heartLoss) {
     if (p.hunger > 0) t.loseHunger = rules.heartLoss.hunger;
     else {
-      Object.assign(t, once(p, 'hungerCall', CARE.ignoredCall));
+      t.hungerCall = CARE.ignoredCall;
       t.starving = CARE.starvation;
     }
     if (p.happiness > 0) t.loseHappiness = rules.heartLoss.happiness;
-    else Object.assign(t, once(p, 'happinessCall', CARE.ignoredCall));
+    else t.happinessCall = CARE.ignoredCall;
   }
   if (rules.poop !== null && p.poops < MAX_POOPS) t.poop = rules.poop;
   if (p.sick > 0) t.sickness = CARE.untreatedSickness;
@@ -171,16 +228,12 @@ function running(p: Pet): Partial<Record<Timer, number>> {
   return t;
 }
 
-/** A timer that fires once, then waits at its limit until an action resets it. */
-const once = (p: Pet, timer: Timer, limit: number) => (p.timers[timer] < limit ? { [timer]: limit } : {});
-
 function fallSick(p: Pet): void {
   if (p.sick === 0) p.sick = MEDICINE_DOSES;
 }
 
 function fire(p: Pet, timer: Timer): void {
-  const isCall = timer === 'hungerCall' || timer === 'happinessCall' || timer === 'lightCall';
-  if (!isCall) p.timers[timer] = 0;
+  if (timer !== 'lightCall') p.timers[timer] = 0;
   switch (timer) {
     case 'loseHunger': p.hunger -= 1; break;
     case 'loseHappiness': p.happiness -= 1; break;
@@ -192,6 +245,7 @@ function fire(p: Pet, timer: Timer): void {
     case 'tantrum': p.naughty = false; break;
     default:
       p.mistakes += 1;
+      p.stageMistakes += 1;
       if (p.mistakes % CARE.mistakesToSick === 0) fallSick(p);
   }
 }
@@ -214,15 +268,28 @@ function sleepChanged(p: Pet): void {
   }
 }
 
+/** How long the current stage lasts for this pet. */
+function stageLength(p: Pet): number {
+  if (p.stage === 'adult') return LIFESPAN[p.form as AdultForm] - p.stageMistakes * MISTAKE_COST;
+  return RULES[p.stage].lasts ?? Infinity;
+}
+
 function grow(p: Pet, next: Stage): void {
+  const slept = isAsleep(p);
   if (p.stage === 'egg') {
     // Newborns arrive wanting care.
     p.hunger = 1;
     p.happiness = 1;
   }
+  if (next === 'teen') p.form = nextTeen(p.stageMistakes);
+  if (next === 'adult') p.form = nextAdult(p.form as TeenForm, p.stageMistakes, p.discipline);
   p.stage = next;
   p.stageTime = 0;
+  p.stageMistakes = 0;
   p.timers.loseHunger = p.timers.loseHappiness = p.timers.poop = 0;
+  // Only children and teens misbehave; and bedtime gets later with age.
+  if (RULES[next].mischief === null) p.naughty = false;
+  if (isAsleep(p) !== slept) sleepChanged(p);
 }
 
 /**
@@ -234,12 +301,11 @@ export function advance(pet: Pet, elapsed: number): Pet {
   let left = Math.max(0, elapsed);
 
   while (left > 0 && !p.dead) {
-    const rules = RULES[p.stage];
     const active = Object.entries(running(p)) as [Timer, number][];
     const sleepChange = untilSleepChange(p);
 
     let step = Math.min(left, sleepChange);
-    if (rules.lasts !== null) step = Math.min(step, rules.lasts - p.stageTime);
+    step = Math.min(step, stageLength(p) - p.stageTime);
     for (const [timer, limit] of active) step = Math.min(step, limit - p.timers[timer]);
     step = Math.max(0, step);
 
@@ -251,7 +317,11 @@ export function advance(pet: Pet, elapsed: number): Pet {
 
     for (const [timer, limit] of active) if (p.timers[timer] >= limit) fire(p, timer);
     if (step === sleepChange) sleepChanged(p);
-    if (!p.dead && rules.next && rules.lasts !== null && p.stageTime >= rules.lasts) grow(p, rules.next);
+    if (!p.dead && p.stageTime >= stageLength(p)) {
+      const { next } = RULES[p.stage];
+      if (next) grow(p, next);
+      else p.dead = 'age';
+    }
   }
   return p;
 }

@@ -13,14 +13,15 @@
 - [x] Cleaning up, sleep and lights, sickness and medicine, discipline
 - [x] Care mistakes, and death from hunger or untreated sickness
 
-## 3. Evolution
+## 3. Evolution (done)
 
-- [ ] Teen and adult forms that depend on `mistakes` and `discipline`
-- [ ] Old age (a well-kept pet currently lives forever)
+- [x] Two teens and four adults, depending on care mistakes and manners
+- [x] Old age, sooner for neglected adults
+- [x] Growing animation
 
 ## 4. Polish
 
-- [ ] Beeps, hatching and evolution animations
+- [ ] Beeps
 - [ ] Install on a phone, work offline
 - [ ] Same pet on several devices (it currently lives in one browser)
 
