@@ -7,17 +7,16 @@
 - [x] Three buttons, dot screen, food menu, status pages, clock
 - [x] Attention light when a stat is empty
 
-For now neglect has no lasting effect: hearts stop at zero.
+## 2. Full care loop (done)
 
-## 2. Full care loop
-
-- [ ] Mini-game to raise happiness
-- [ ] Cleaning up, sleep and lights, sickness and medicine, discipline
-- [ ] Care mistakes, and death
+- [x] Guessing game to raise happiness and burn weight
+- [x] Cleaning up, sleep and lights, sickness and medicine, discipline
+- [x] Care mistakes, and death from hunger or untreated sickness
 
 ## 3. Evolution
 
-- [ ] Teen and adult forms that depend on care
+- [ ] Teen and adult forms that depend on `mistakes` and `discipline`
+- [ ] Old age (a well-kept pet currently lives forever)
 
 ## 4. Polish
 

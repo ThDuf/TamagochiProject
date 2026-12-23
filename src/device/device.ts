@@ -1,27 +1,40 @@
 // The toy itself: three buttons, menus and what the dot screen shows.
 // Still no DOM: it is given the time and returns a Frame.
 import {
-  advance, age, feed, MAX_HEARTS, needsAttention, newEgg, RULES,
+  advance, age, canPlay, clean, DAY, feed, giveMedicine, isAsleep, isUp, MAX_DISCIPLINE, MAX_HEARTS,
+  needsAttention, newEgg, play, RULES, scold, setClock, toggleLights,
   type Food, type Pet, type Stat,
 } from '../core/pet';
 import { Frame, HEIGHT, textWidth, WIDTH, type Sprite } from './frame';
 import {
-  BABY, BABY_EATING, CHILD, CHILD_EATING, EGG, EGG_CRACKED, FOOD,
-  HEART_EMPTY, HEART_FULL, POINTER,
+  BABY, BABY_EATING, CHILD, CHILD_ASLEEP, CHILD_EATING, CROSS, EGG, EGG_CRACKED, FOOD, GLOOM, GRAVE,
+  HEART_EMPTY, HEART_FULL, POINTER, POOP, SHOUT, SKULL, STAR, SYRINGE, WAVE, ZZZ,
 } from './sprites';
 
 export type Button = 'A' | 'B' | 'C';
-export type Icon = 'feed' | 'status';
 
-const ICON_ORDER: readonly Icon[] = ['feed', 'status'];
+export const ICON_ORDER = ['feed', 'light', 'play', 'medicine', 'clean', 'status', 'scold'] as const;
+export type Icon = (typeof ICON_ORDER)[number];
+
+const ICON_NAMES: Record<Icon, string> = {
+  feed: 'food', light: 'lights', play: 'play', medicine: 'medicine',
+  clean: 'clean', status: 'health', scold: 'scold',
+};
 const FOODS: readonly Food[] = ['meal', 'snack'];
-const STATUS_PAGES = 3;
+const STATUS_PAGES = 4;
 
 const BEAT = 500;
 const BITE = 600;
 const EATING_TIME = BITE * 4;
-const REFUSING_TIME = BEAT * 3;
+const REACTION_TIME = BEAT * 3;
 const HATCHING_SOON = 10_000;
+
+const ROUNDS = 5;
+const REVEAL_TIME = 1200;
+const SCORE_TIME = 2500;
+
+type Side = 'left' | 'right';
+type Reaction = 'no' | 'happy' | 'sad' | 'scolded' | 'medicine' | 'flush';
 
 type View =
   | { name: 'home' }
@@ -29,26 +42,47 @@ type View =
   | { name: 'food'; cursor: number }
   | { name: 'status'; page: number }
   | { name: 'eating'; food: Food; since: number }
-  | { name: 'refusing'; since: number };
+  | { name: 'reaction'; kind: Reaction; since: number; next: View; poops: number }
+  | { name: 'guess'; round: number; wins: number }
+  | { name: 'reveal'; round: number; wins: number; side: Side; right: boolean; since: number }
+  | { name: 'score'; wins: number; since: number }
+  | { name: 'memorial' };
+
+const HOME: View = { name: 'home' };
+/** Views that need the pet awake. */
+const UP_ONLY: readonly View['name'][] = ['food', 'eating', 'guess', 'reveal', 'score'];
+
+/** Local time of day, in ms since midnight. */
+export function timeOfDay(at: number): number {
+  const d = new Date(at);
+  return ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds();
+}
 
 export class Device {
   selected: Icon | null = null;
-  private view: View = { name: 'home' };
+  private view: View = HOME;
 
   /** `now` is wall-clock time in ms; `speed` makes the pet's time run faster. */
   constructor(
     public pet: Pet,
     private now: number,
     private readonly speed = 1,
+    private readonly random: () => number = Math.random,
   ) {}
 
   /** Catches up with the wall clock. A clock set backwards is simply ignored. */
   update(now: number): void {
     this.pet = advance(this.pet, Math.max(0, now - this.now) * this.speed);
+    // At normal speed the pet lives on local time; sped up, it has days of its own.
+    if (this.speed === 1 && !this.pet.dead) this.pet = setClock(this.pet, timeOfDay(now));
     this.now = now;
+    this.leaveImpossibleView();
+
     const v = this.view;
     if (v.name === 'eating' && ended(now, v.since, EATING_TIME)) this.view = { name: 'food', cursor: FOODS.indexOf(v.food) };
-    if (v.name === 'refusing' && ended(now, v.since, REFUSING_TIME)) this.view = { name: 'food', cursor: 0 };
+    if (v.name === 'reaction' && ended(now, v.since, REACTION_TIME)) this.view = v.next;
+    if (v.name === 'reveal' && ended(now, v.since, REVEAL_TIME)) this.view = this.afterReveal(v);
+    if (v.name === 'score' && ended(now, v.since, SCORE_TIME)) this.view = HOME;
   }
 
   /** Takes over a newer state of the pet, as it was at time `at`. */
@@ -56,47 +90,76 @@ export class Device {
     this.pet = pet;
     this.now = at;
     if (pet.stage === 'egg') this.goHome();
+    this.leaveImpossibleView();
   }
 
   reset(now: number): void {
-    this.sync(newEgg(), now);
+    this.sync(newEgg(timeOfDay(now)), now);
   }
 
   private goHome(): void {
     this.selected = null;
-    this.view = { name: 'home' };
+    this.view = HOME;
+  }
+
+  private leaveImpossibleView(): void {
+    const { name } = this.view;
+    if (this.pet.dead) {
+      if (this.selected || (name !== 'home' && name !== 'memorial')) this.goHome();
+    } else if (name === 'memorial' || (isAsleep(this.pet) && UP_ONLY.includes(name))) {
+      this.goHome();
+    }
   }
 
   get attention(): boolean {
     return needsAttention(this.pet);
   }
 
+  // Buttons
+
   press(button: Button, now: number): void {
     this.update(now);
     const v = this.view;
     switch (v.name) {
       case 'home':
-        if (button === 'A') this.selectNext();
+        if (this.pet.dead) {
+          if (button !== 'C') this.view = { name: 'memorial' };
+        } else if (button === 'A') this.selectNext();
         else if (button === 'C') this.selected = null;
-        else if (this.selected === 'feed') this.view = { name: 'food', cursor: 0 };
-        else if (this.selected === 'status') this.view = { name: 'status', page: 0 };
+        else if (this.selected) this.open(this.selected);
         else this.view = { name: 'clock' };
         break;
+      case 'memorial':
+        if (button === 'B') this.reset(now);
+        else this.view = HOME;
+        break;
       case 'clock':
-        this.view = { name: 'home' };
+        this.view = HOME;
         break;
       case 'food':
         if (button === 'A') this.view = { name: 'food', cursor: (v.cursor + 1) % FOODS.length };
-        else if (button === 'C') this.view = { name: 'home' };
+        else if (button === 'C') this.view = HOME;
         else this.serve(FOODS[v.cursor]!);
         break;
       case 'status':
-        this.view = button === 'C' ? { name: 'home' } : { name: 'status', page: (v.page + 1) % STATUS_PAGES };
+        this.view = button === 'C' ? HOME : { name: 'status', page: (v.page + 1) % STATUS_PAGES };
         break;
+      case 'guess':
+        if (button === 'C') this.view = HOME;
+        else this.guess(v, button === 'A' ? 'left' : 'right');
+        break;
+      // C skips an animation; what it shows has already counted.
       case 'eating':
-      case 'refusing':
-        // C skips the animation; the food is already counted.
-        if (button === 'C') this.view = { name: 'food', cursor: 0 };
+        if (button === 'C') this.view = { name: 'food', cursor: FOODS.indexOf(v.food) };
+        break;
+      case 'reaction':
+        if (button === 'C') this.view = v.next;
+        break;
+      case 'reveal':
+        if (button === 'C') this.view = this.afterReveal(v);
+        break;
+      case 'score':
+        if (button === 'C') this.view = HOME;
         break;
     }
   }
@@ -107,13 +170,99 @@ export class Device {
     this.selected = ICON_ORDER[i] ?? null;
   }
 
+  /** Whether the selected icon can do anything right now. */
+  private canOpen(icon: Icon): boolean {
+    return isUp(this.pet) || !(icon === 'feed' || icon === 'play' || icon === 'scold');
+  }
+
+  private open(icon: Icon): void {
+    if (!this.canOpen(icon)) return;
+    const { pet } = this;
+    switch (icon) {
+      case 'feed':
+        this.view = { name: 'food', cursor: 0 };
+        break;
+      case 'status':
+        this.view = { name: 'status', page: 0 };
+        break;
+      case 'light':
+        this.pet = toggleLights(pet) ?? pet;
+        break;
+      case 'play':
+        if (canPlay(pet)) this.view = { name: 'guess', round: 1, wins: 0 };
+        else this.react('no');
+        break;
+      case 'medicine': {
+        const treated = giveMedicine(pet);
+        this.pet = treated ?? pet;
+        if (treated) this.react(treated.sick === 0 && isUp(treated) ? 'happy' : 'medicine');
+        else if (isUp(pet)) this.react('no');
+        break;
+      }
+      case 'clean':
+        this.react('flush');
+        this.pet = clean(pet) ?? pet;
+        break;
+      case 'scold':
+        this.pet = scold(pet) ?? pet;
+        this.react(pet.naughty ? 'scolded' : 'sad');
+        break;
+    }
+  }
+
+  private react(kind: Reaction, next: View = HOME): void {
+    this.view = { name: 'reaction', kind, since: this.now, next, poops: this.pet.poops };
+  }
+
   private serve(food: Food): void {
     const fed = feed(this.pet, food);
     if (fed) {
       this.pet = fed;
       this.view = { name: 'eating', food, since: this.now };
     } else {
-      this.view = { name: 'refusing', since: this.now };
+      this.react('no', { name: 'food', cursor: FOODS.indexOf(food) });
+    }
+  }
+
+  // The game: guess which way the pet will look, best of five.
+
+  private guess(v: { round: number; wins: number }, guess: Side): void {
+    const side: Side = this.random() < 0.5 ? 'left' : 'right';
+    const right = guess === side;
+    const wins = v.wins + (right ? 1 : 0);
+    this.view = { name: 'reveal', round: v.round, wins, side, right, since: this.now };
+    if (v.round === ROUNDS) this.pet = play(this.pet, isWin(wins)) ?? this.pet;
+  }
+
+  private afterReveal(v: { round: number; wins: number }): View {
+    return v.round < ROUNDS
+      ? { name: 'guess', round: v.round + 1, wins: v.wins }
+      : { name: 'score', wins: v.wins, since: this.now };
+  }
+
+  // Words
+
+  /** What each button does right now; empty if nothing. */
+  hints(): Record<Button, string> {
+    const { pet, view } = this;
+    switch (view.name) {
+      case 'home':
+        if (pet.dead) return { A: '', B: 'remember', C: '' };
+        if (pet.stage === 'egg') return { A: '', B: 'clock', C: '' };
+        if (!this.selected) return { A: 'choose', B: 'clock', C: '' };
+        return { A: 'next', B: this.canOpen(this.selected) ? ICON_NAMES[this.selected] : 'asleep', C: 'cancel' };
+      case 'memorial':
+        return { A: '', B: 'new egg', C: 'back' };
+      case 'clock':
+        return { A: '', B: '', C: 'back' };
+      case 'food':
+        return { A: 'next', B: 'give', C: 'back' };
+      case 'status':
+        return { A: 'next', B: '', C: 'back' };
+      case 'guess':
+        return { A: 'guess left', B: 'guess right', C: 'stop' };
+      default:
+        return { A: '', B: '', C: 'skip' };
     }
   }
 
@@ -122,10 +271,21 @@ export class Device {
     const { pet, view } = this;
     const hearts = (stat: Stat) => `${pet[stat]} of ${MAX_HEARTS} hearts`;
     switch (view.name) {
-      case 'home':
-        return pet.stage === 'egg' ? 'An egg, waiting to hatch' : `Your ${pet.stage} is wandering around`;
+      case 'home': {
+        if (pet.dead) return `Your pet has died of ${pet.dead}`;
+        if (pet.stage === 'egg') return 'An egg, waiting to hatch';
+        const facts = [];
+        if (isAsleep(pet)) facts.push(`Your ${pet.stage} is asleep`);
+        else facts.push(`Your ${pet.stage} is ${pet.sick ? 'sick' : 'wandering around'}`);
+        if (isAsleep(pet) && pet.sick) facts.push('it is sick');
+        if (pet.lightsOff) facts.push('the lights are off');
+        if (pet.poops) facts.push(`${pet.poops} to clean up`);
+        return facts.join(', ');
+      }
+      case 'memorial':
+        return `It lived to age ${age(pet)}. Start a new egg?`;
       case 'clock':
-        return `Clock: ${clockText(this.now)}`;
+        return `Clock: ${clockText(pet.clock)}`;
       case 'food':
         return `Food menu: ${FOODS[view.cursor]} selected`;
       case 'status':
@@ -133,24 +293,46 @@ export class Device {
           `Age ${age(pet)}, weight ${pet.weight}`,
           `Hunger: ${hearts('hunger')}`,
           `Happiness: ${hearts('happiness')}`,
+          `Manners: ${pet.discipline} of ${MAX_DISCIPLINE}`,
         ][view.page]!;
       case 'eating':
         return `Eating a ${view.food}`;
-      case 'refusing':
-        return 'Not hungry';
+      case 'reaction':
+        return {
+          no: 'It refuses',
+          happy: 'It is happy',
+          sad: 'It is upset: it had done nothing wrong',
+          scolded: 'It learned a lesson',
+          medicine: 'Taking medicine',
+          flush: 'Cleaning up',
+        }[view.kind];
+      case 'guess':
+        return `Round ${view.round} of ${ROUNDS}: will it look left or right?`;
+      case 'reveal':
+        return `It looked ${view.side}: ${view.right ? 'right guess' : 'wrong guess'}`;
+      case 'score':
+        return `${isWin(view.wins) ? 'You win' : 'You lose'}, ${view.wins} to ${ROUNDS - view.wins}`;
     }
   }
+
+  // Drawing
 
   draw(): Frame {
     const f = new Frame();
     const { pet, view, now } = this;
     const beat = Math.floor(now / BEAT);
+    const [idle, eating] = pet.stage === 'baby' ? [BABY, BABY_EATING] : [CHILD, CHILD_EATING];
     switch (view.name) {
       case 'home':
         this.drawHome(f, beat);
         break;
+      case 'memorial':
+        f.text('AGE', 1, 2);
+        right(f, String(age(pet)), 2);
+        centre(f, 'NEW?', 9);
+        break;
       case 'clock':
-        centre(f, clockText(now), 5);
+        centre(f, clockText(pet.clock), 5);
         break;
       case 'food':
         f.draw(POINTER, 1, 2 + view.cursor * 7);
@@ -158,37 +340,97 @@ export class Device {
         f.text('SNACK', 7, 9);
         break;
       case 'status':
-        if (view.page === 0) {
-          f.text('AGE', 1, 2);
-          right(f, String(age(pet)), 2);
-          f.text('WT', 1, 9);
-          right(f, String(pet.weight), 9);
-        } else {
-          const stat: Stat = view.page === 1 ? 'hunger' : 'happiness';
-          centre(f, view.page === 1 ? 'HUNGRY' : 'HAPPY', 1);
-          for (let i = 0; i < MAX_HEARTS; i++) f.draw(i < pet[stat] ? HEART_FULL : HEART_EMPTY, 3 + i * 7, 9);
-        }
+        this.drawStatus(f, view.page);
         break;
       case 'eating': {
         const t = Math.max(0, now - view.since);
         const food = FOOD[view.food][Math.floor(t / BITE)];
         if (food) f.draw(food, 5, HEIGHT - 7);
         const biting = food !== undefined && t % BITE < BITE / 2;
-        const [open, shut] = pet.stage === 'baby' ? [BABY_EATING, BABY[0]] : [CHILD_EATING, CHILD[0]];
-        stand(f, biting ? open : shut, 14);
+        stand(f, biting ? eating : idle[0], 14);
         break;
       }
-      case 'refusing': {
-        const sprite = pet.stage === 'baby' ? BABY[0] : CHILD[0];
-        stand(f, sprite, 11, Math.floor(Math.max(0, now - view.since) / 250) % 2 === 1);
+      case 'reaction': {
+        const t = Math.max(0, now - view.since);
+        const wiggle = Math.floor(t / 250) % 2 === 1;
+        switch (view.kind) {
+          case 'no':
+            stand(f, idle[0], 11, wiggle);
+            break;
+          case 'happy':
+            stand(f, idle[0], 11, false, wiggle ? 3 : 0);
+            f.draw(HEART_FULL, 25, wiggle ? 1 : 3);
+            f.draw(HEART_FULL, 2, wiggle ? 3 : 1);
+            break;
+          case 'sad':
+            stand(f, idle[1], 11);
+            f.draw(GLOOM, 24, wiggle ? 1 : 2);
+            break;
+          case 'scolded':
+            if (wiggle) f.draw(SHOUT, 4, 4);
+            stand(f, idle[1], 14, true);
+            break;
+          case 'medicine':
+            f.draw(SYRINGE, wiggle ? 5 : 3, 7);
+            stand(f, idle[wiggle ? 1 : 0], 16);
+            break;
+          case 'flush': {
+            const shift = Math.floor((t / REACTION_TIME) * (WIDTH + 4));
+            drawPoops(f, view.poops, -shift);
+            f.draw(WAVE, WIDTH - shift, 0);
+            break;
+          }
+        }
         break;
       }
+      case 'guess':
+        f.draw(POINTER, 1, 6, true);
+        f.draw(POINTER, WIDTH - 4, 6);
+        stand(f, idle[0], pet.stage === 'baby' ? 12 : 11, beat % 2 === 1);
+        break;
+      case 'reveal': {
+        const goingRight = view.side === 'right';
+        stand(f, idle[0], goingRight ? 18 : 4, goingRight);
+        f.draw(view.right ? HEART_FULL : CROSS, goingRight ? 6 : 21, 5);
+        break;
+      }
+      case 'score':
+        centre(f, isWin(view.wins) ? 'WIN' : 'LOSE', 2);
+        centre(f, `${view.wins}:${ROUNDS - view.wins}`, 9);
+        break;
     }
     return f;
   }
 
+  private drawStatus(f: Frame, page: number): void {
+    const { pet } = this;
+    if (page === 0) {
+      f.text('AGE', 1, 2);
+      right(f, String(age(pet)), 2);
+      f.text('WT', 1, 9);
+      right(f, String(pet.weight), 9);
+    } else if (page === 3) {
+      centre(f, 'MANNERS', 1);
+      for (let y = 9; y < 14; y++) {
+        for (let x = 2; x < 30; x++) {
+          const edge = y === 9 || y === 13 || x === 2 || x === 29;
+          if (edge || x < 2 + pet.discipline * 7) f.set(x, y);
+        }
+      }
+    } else {
+      const stat: Stat = page === 1 ? 'hunger' : 'happiness';
+      centre(f, page === 1 ? 'HUNGRY' : 'HAPPY', 1);
+      for (let i = 0; i < MAX_HEARTS; i++) f.draw(i < pet[stat] ? HEART_FULL : HEART_EMPTY, 3 + i * 7, 9);
+    }
+  }
+
   private drawHome(f: Frame, beat: number): void {
     const { pet } = this;
+    if (pet.dead) {
+      stand(f, GRAVE, 8);
+      f.draw(STAR[beat % 2 ? 1 : 0], 25, 1);
+      return;
+    }
     if (pet.stage === 'egg') {
       const soon = RULES.egg.lasts! - pet.stageTime < HATCHING_SOON;
       // Rocks now and then, and constantly once it is about to hatch.
@@ -196,12 +438,34 @@ export class Device {
       stand(f, soon ? EGG_CRACKED : EGG, 10 + (rocking ? beat % 2 : 0));
       return;
     }
-    const sprites = pet.stage === 'baby' ? BABY : CHILD;
-    const width = pet.stage === 'baby' ? 8 : 10;
-    const { x, goingRight } = wander(beat, WIDTH - width);
-    stand(f, sprites[beat % 2]!, x, goingRight);
+
+    const asleep = isAsleep(pet);
+    const zzz = ZZZ[Math.floor(beat / 2) % 2 ? 1 : 0];
+    if (pet.lightsOff) {
+      // In the dark: only the snoring, or two open eyes.
+      if (asleep) f.draw(zzz, 12, 4);
+      else f.draw(['##..##', '##..##'], 13, 8);
+      f.invert();
+      return;
+    }
+
+    drawPoops(f, pet.poops);
+    if (asleep) {
+      stand(f, CHILD_ASLEEP, 0);
+      f.draw(pet.sick ? SKULL : zzz, 11, 0);
+    } else if (pet.sick) {
+      stand(f, (pet.stage === 'baby' ? BABY : CHILD)[Math.floor(beat / 2) % 2 ? 1 : 0], 0);
+      f.draw(SKULL, 11, beat % 2);
+    } else {
+      const width = pet.stage === 'baby' ? 8 : 10;
+      const free = WIDTH - Math.ceil(pet.poops / 2) * 8;
+      const { x, goingRight } = wander(beat, free - width);
+      stand(f, (pet.stage === 'baby' ? BABY : CHILD)[beat % 2 ? 1 : 0], x, goingRight);
+    }
   }
 }
+
+const isWin = (wins: number) => wins * 2 > ROUNDS;
 
 const ended = (now: number, since: number, lasts: number) => now - since >= lasts || now < since;
 
@@ -213,11 +477,18 @@ function wander(beat: number, range: number): { x: number; goingRight: boolean }
   return phase < range ? { x: phase, goingRight: true } : { x: range * 2 - phase, goingRight: false };
 }
 
-/** Draws a sprite standing on the bottom edge. */
-function stand(f: Frame, sprite: Sprite, x: number, flip = false): void {
+/** Piles up from the bottom right, two to a column. */
+function drawPoops(f: Frame, count: number, shift = 0): void {
+  for (let i = 0; i < count; i++) {
+    f.draw(POOP, WIDTH - 7 - Math.floor(i / 2) * 8 + shift, i % 2 ? 0 : HEIGHT - POOP.length);
+  }
+}
+
+/** Draws a sprite standing on the bottom edge, or `up` dots above it. */
+function stand(f: Frame, sprite: Sprite, x: number, flip = false, up = 0): void {
   // Sprites may carry blank columns on the right; trim them so flipping stays in place.
   const width = Math.max(...sprite.map((r) => r.lastIndexOf('#') + 1));
-  f.draw(sprite.map((r) => r.slice(0, width)), x, HEIGHT - sprite.length, flip);
+  f.draw(sprite.map((r) => r.slice(0, width)), x, HEIGHT - sprite.length - up, flip);
 }
 
 function centre(f: Frame, text: string, y: number): void {
@@ -228,7 +499,7 @@ function right(f: Frame, text: string, y: number): void {
   f.text(text, WIDTH - 1 - textWidth(text), y);
 }
 
-function clockText(now: number): string {
-  const d = new Date(now);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+function clockText(clock: number): string {
+  const minutes = Math.floor((clock % DAY) / 60_000);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 }

@@ -1,11 +1,12 @@
 import './style.css';
 import { decode, encode } from '../core/save';
 import { newEgg } from '../core/pet';
-import { Device, type Button } from '../device/device';
+import { Device, ICON_ORDER, timeOfDay, type Button } from '../device/device';
 import { HEIGHT, WIDTH } from '../device/frame';
 import { ICONS } from '../device/sprites';
 
-// Adding #fast to the address runs time 60x faster, on a separate test pet.
+// Adding #fast to the address runs time 60x faster, on a separate test pet
+// whose time stops while the page is closed.
 const fast = location.hash === '#fast';
 const SAVE_KEY = fast ? 'pocket-pet-fast' : 'pocket-pet';
 const SAVE_EVERY = 10_000;
@@ -16,7 +17,7 @@ const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>
 
 function read() {
   try {
-    return decode(localStorage.getItem(SAVE_KEY));
+    return decode(localStorage.getItem(SAVE_KEY), Date.now(), timeOfDay);
   } catch {
     return null;
   }
@@ -35,7 +36,11 @@ function save(): void {
 }
 
 const start = read();
-const device = new Device(start?.pet ?? newEgg(), start?.at ?? Date.now(), fast ? 60 : 1);
+const device = new Device(
+  start?.pet ?? newEgg(timeOfDay(Date.now())),
+  start && !fast ? start.at : Date.now(),
+  fast ? 60 : 1,
+);
 if (fast) $('#notice').textContent = 'Test mode: time runs 60 times faster.';
 
 // Drawing
@@ -57,9 +62,9 @@ for (const canvas of document.querySelectorAll<HTMLCanvasElement>('[data-icon]')
 let shown = '';
 function render(): void {
   const frame = device.draw();
-  const lit = { feed: device.selected === 'feed', status: device.selected === 'status', attention: device.attention };
-  const label = device.describe() + (lit.attention ? '. It needs you!' : '');
-  const key = frame.dots.join('') + JSON.stringify(lit) + label;
+  const hints = device.hints();
+  const label = device.describe() + (device.attention ? '. It needs you!' : '');
+  const key = frame.dots.join('') + device.selected + JSON.stringify(hints) + label;
   if (key === shown) return;
   shown = key;
 
@@ -70,7 +75,12 @@ function render(): void {
       ctx.fillRect(x * DOT, y * DOT, DOT - 1, DOT - 1);
     }
   }
-  for (const [icon, on] of Object.entries(lit)) $(`[data-icon="${icon}"]`).classList.toggle('on', on);
+  for (const icon of ICON_ORDER) $(`[data-icon="${icon}"]`).classList.toggle('on', device.selected === icon);
+  $('[data-icon="attention"]').classList.toggle('on', device.attention);
+  for (const [button, hint] of Object.entries(hints)) {
+    $(`[data-hint="${button}"]`).textContent = hint;
+    $(`[data-button="${button}"]`).setAttribute('aria-label', hint ? `${button}: ${hint}` : button);
+  }
   screen.setAttribute('aria-label', label);
 }
 
@@ -105,21 +115,25 @@ addEventListener('keydown', (e) => {
   press(key);
 });
 
+function startOver(): void {
+  device.reset(Date.now());
+  save();
+  render();
+}
+
 $('#new-egg').addEventListener('click', () => {
+  if (device.pet.dead) return startOver();
   dialog.returnValue = '';
   dialog.showModal();
 });
 dialog.addEventListener('close', () => {
-  if (dialog.returnValue !== 'reset') return;
-  device.reset(Date.now());
-  save();
-  render();
+  if (dialog.returnValue === 'reset') startOver();
 });
 
 // Another tab took care of the pet: follow it.
 addEventListener('storage', (e) => {
   if (e.key !== SAVE_KEY) return;
-  const other = decode(e.newValue);
+  const other = decode(e.newValue, Date.now(), timeOfDay);
   if (other) device.sync(other.pet, other.at);
   render();
 });

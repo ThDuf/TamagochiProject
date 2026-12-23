@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket sprout pet</title>
-<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you feed the pet and check its hunger and happiness with three buttons. Time passes even while the page is closed. Similar to a Tamagotchi or digital pet.">
+<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you care for the pet with three buttons: feed it, play a guessing game, clean up, turn off the lights, give medicine and scold it. Time passes even while the page is closed, and a neglected pet can die. Similar to a Tamagotchi or digital pet.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,10 +19,17 @@
         <div class="lcd">
           <div class="icons" aria-hidden="true">
             <canvas data-icon="feed"></canvas>
-            <canvas data-icon="status"></canvas>
-            <canvas data-icon="attention"></canvas>
+            <canvas data-icon="light"></canvas>
+            <canvas data-icon="play"></canvas>
+            <canvas data-icon="medicine"></canvas>
           </div>
           <canvas id="screen" role="img" aria-label="Pet screen"></canvas>
+          <div class="icons" aria-hidden="true">
+            <canvas data-icon="clean"></canvas>
+            <canvas data-icon="status"></canvas>
+            <canvas data-icon="scold"></canvas>
+            <canvas data-icon="attention"></canvas>
+          </div>
         </div>
       </div>
       <div class="buttons">
@@ -32,7 +39,7 @@
       </div>
     </div>
   </div>
-  <p class="help"><b>Left</b> select <b>Middle</b> confirm <b>Right</b> cancel</p>
+  <p class="hints" aria-hidden="true"><span data-hint="A"></span><span data-hint="B"></span><span data-hint="C"></span></p>
   <p class="help small">On a keyboard, use A, B and C.</p>
   <p id="notice" class="help small" role="status"></p>
   <button type="button" id="new-egg" class="quiet">Start a new egg</button>
