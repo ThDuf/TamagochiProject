@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket sprout pet</title>
+<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you feed the pet and check its hunger and happiness with three buttons. Time passes even while the page is closed. Similar to a Tamagotchi or digital pet.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+</head>
+<body>
+<main>
+  <div class="toy">
+    <div class="ring" aria-hidden="true"></div>
+    <div class="shell">
+      <div class="burst" aria-hidden="true"></div>
+      <div class="bezel">
+        <div class="lcd">
+          <div class="icons" aria-hidden="true">
+            <canvas data-icon="feed"></canvas>
+            <canvas data-icon="status"></canvas>
+            <canvas data-icon="attention"></canvas>
+          </div>
+          <canvas id="screen" role="img" aria-label="Pet screen"></canvas>
+        </div>
+      </div>
+      <div class="buttons">
+        <button type="button" data-button="A" aria-label="A: select"></button>
+        <button type="button" data-button="B" aria-label="B: confirm"></button>
+        <button type="button" data-button="C" aria-label="C: cancel"></button>
+      </div>
+    </div>
+  </div>
+  <p class="help"><b>Left</b> select <b>Middle</b> confirm <b>Right</b> cancel</p>
+  <p class="help small">On a keyboard, use A, B and C.</p>
+  <p id="notice" class="help small" role="status"></p>
+  <button type="button" id="new-egg" class="quiet">Start a new egg</button>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">Start a new egg?</h2>
+  <p>Your current pet will be gone for good.</p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Keep my pet</button>
+    <button value="reset" class="danger">New egg</button>
+  </form>
+</dialog>
+<script type="module" src="/src/web/main.ts"></script>
+</body>
+</html>

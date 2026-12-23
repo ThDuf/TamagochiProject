@@ -1,0 +1,94 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e8503a, #5c1a1f);
+  --floor: light-dark(#cf3f2c, #48131a);
+  --ink: light-dark(#2a0b08, #ffe9d6);
+  --shell: #ffc928;
+  --shell-light: #ffe07a;
+  --shell-dark: #dc9410;
+  --trim: #1c8f8a;
+  --lcd: #c5cdae;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: linear-gradient(var(--bg) 58%, var(--floor) 58%) fixed;
+  font: 500 17px/1.5 Fredoka, 'Trebuchet MS', sans-serif;
+}
+main {
+  min-height: 100%;
+  padding: 20px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.toy { --w: min(88vw, 370px, 58vh); width: var(--w); position: relative; margin-bottom: 22px; }
+.ring {
+  width: 15%; aspect-ratio: 1; margin: 0 auto -6%;
+  border: calc(var(--w) * 0.022) solid #d9dde0; border-radius: 50%;
+}
+.shell {
+  position: relative;
+  aspect-ratio: 1 / 1.17;
+  border-radius: 50% / 57% 57% 43% 43%;
+  background: radial-gradient(circle at 32% 18%, var(--shell-light), var(--shell) 42%, var(--shell) 66%, var(--shell-dark));
+  box-shadow: 0 calc(var(--w) * 0.045) 0 #a9690a, 0 calc(var(--w) * 0.1) 0 rgb(0 0 0 / 0.22);
+}
+/* The jagged broken-shell window. */
+.burst {
+  position: absolute; left: 9%; right: 9%; top: 21%; height: 49%;
+  background: var(--trim);
+  clip-path: polygon(0 18%, 9% 8%, 17% 14%, 28% 0, 38% 9%, 50% 1%, 61% 10%, 72% 0, 82% 13%, 92% 7%, 100% 20%, 96% 36%, 100% 52%, 95% 68%, 99% 82%, 88% 90%, 79% 86%, 69% 99%, 58% 91%, 47% 100%, 36% 90%, 26% 98%, 17% 87%, 6% 92%, 2% 78%, 5% 62%, 0 48%, 5% 33%);
+}
+.bezel {
+  position: absolute; left: 19%; right: 19%; top: 28.5%;
+  padding: 2.5%; border-radius: 8px; background: #10504f;
+}
+.lcd { background: var(--lcd); border-radius: 4px; padding: 4%; box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.16); }
+.lcd canvas { display: block; }
+#screen { width: 100%; aspect-ratio: 2; }
+.icons { display: flex; justify-content: space-between; margin-bottom: 5%; }
+.icons canvas { width: 11%; aspect-ratio: 1; opacity: 0.14; }
+.icons canvas.on { opacity: 1; }
+
+.buttons { position: absolute; left: 21%; right: 21%; bottom: 8%; display: flex; justify-content: space-between; }
+.buttons button {
+  width: 25%; aspect-ratio: 1; min-width: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #4cc4bd, var(--trim) 60%);
+  box-shadow: 0 5px 0 #0c5552;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.buttons button:nth-child(2) { translate: 0 28%; }
+.buttons button:active, .buttons button.down { transform: translateY(4px); box-shadow: 0 1px 0 #0c5552; }
+button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.help { margin: 0; text-align: center; }
+.help b { font-weight: 600; margin-left: 0.7em; }
+.help b:first-child { margin-left: 0; }
+.small { font-size: 15px; }
+#notice:empty { display: none; }
+.quiet {
+  margin-top: 8px; min-height: 44px; padding: 0 12px; border: 0; background: none;
+  color: inherit; font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer;
+}
+
+dialog {
+  width: min(340px, calc(100vw - 32px)); padding: 22px; border: 0; border-radius: 20px;
+  background: light-dark(#fff6df, #34181a); color: var(--ink);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; line-height: 1.2; }
+dialog p { margin: 0 0 18px; }
+dialog form { display: flex; gap: 10px; }
+dialog button {
+  flex: 1; min-height: 44px; border: 0; border-radius: 12px; font: inherit; cursor: pointer;
+  background: var(--shell); color: #2a0b08;
+}
+dialog .danger { background: #b32c1c; color: #fff; }
