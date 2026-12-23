@@ -19,11 +19,13 @@
 - [x] Old age, sooner for neglected adults
 - [x] Growing animation
 
-## 4. Polish
+## 4. Polish (done)
 
-- [ ] Beeps
-- [ ] Install on a phone, work offline
-- [ ] Same pet on several devices (it currently lives in one browser)
+- [x] Same pet on all devices, when played inside Claude
+- [x] Installable on a phone and usable offline, when self-hosted
+- [ ] Choose where to host that copy. It keeps its own pet: it cannot reach the one shared inside Claude
+
+No sound, by choice.
 
 ## 5. Optional: physical device
 

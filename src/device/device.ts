@@ -487,6 +487,12 @@ export class Device {
   }
 }
 
+/** The pet in a few words, to tell two of them apart. */
+export function summary(pet: Pet): string {
+  if (pet.stage === 'egg') return 'an egg';
+  return `${nameOf(pet)}, age ${age(pet)}${pet.dead ? ', no longer alive' : ''}`;
+}
+
 const lookOf = (pet: Pet): Look => LOOKS[pet.form ?? (pet.stage === 'baby' ? 'baby' : 'child')];
 
 const nameOf = (pet: Pet): string =>

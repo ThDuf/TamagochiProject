@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket sprout pet</title>
-<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you care for the pet with three buttons: feed it, play a guessing game, clean up, turn off the lights, give medicine and scold it. Time passes even while the page is closed, and a neglected pet can die. Similar to a Tamagotchi or digital pet.">
+<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you care for the pet with three buttons: feed it, play a guessing game, clean up, turn off the lights, give medicine and scold it. Time passes even while the page is closed, and a neglected pet can die. The same pet follows you on every device. Similar to a Tamagotchi or digital pet.">
+<meta name="theme-color" content="#e8503a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,6 +43,7 @@
   <p class="hints" aria-hidden="true"><span data-hint="A"></span><span data-hint="B"></span><span data-hint="C"></span></p>
   <p class="help small">On a keyboard, use A, B and C.</p>
   <p id="notice" class="help small" role="status"></p>
+  <p id="sync" class="help small" role="status"></p>
   <button type="button" id="new-egg" class="quiet">Start a new egg</button>
 </main>
 <dialog id="confirm" aria-labelledby="confirm-title">
@@ -50,6 +52,14 @@
   <form method="dialog">
     <button value="cancel" autofocus>Keep my pet</button>
     <button value="reset" class="danger">New egg</button>
+  </form>
+</dialog>
+<dialog id="choose" aria-labelledby="choose-title">
+  <h2 id="choose-title">Which pet do you want to keep?</h2>
+  <p>You have a different pet on another device. From now on, all your devices share one. The other will be gone for good.</p>
+  <form method="dialog" class="stacked">
+    <button value="mine">This device: <span id="mine"></span></button>
+    <button value="theirs">Other device: <span id="theirs"></span></button>
   </form>
 </dialog>
 <script type="module" src="/src/web/main.ts"></script>

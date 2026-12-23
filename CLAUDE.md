@@ -7,13 +7,13 @@ The Tamagotchi name, characters and sprites belong to Bandai: never copy them in
 
 - `npm run dev`: local server. Add `#fast` to the address for 60x time on a separate test pet (its time stops while the page is closed).
 - `npm test`: unit tests
-- `npm run build`: type-check, then build one self-contained `dist/index.html`
+- `npm run build`: type-check, then build `dist/`. Its `index.html` is self-contained; the other files only make a self-hosted copy installable and usable offline
 
 ## Structure
 
 - `src/core/`: the pet's rules and save format. Pure functions; no clock, DOM or storage.
 - `src/device/`: buttons, menus, sprites and the 32x16 dot screen. No DOM; it is given the time.
-- `src/web/`: the browser page. The only place that touches the DOM, `Date.now()` and `localStorage`.
+- `src/web/`: the browser page. The only place that touches the DOM, `Date.now()`, `localStorage` and the shared database.
 
 Keep these layers separate: the first two are meant to be portable to a physical device.
 
@@ -29,4 +29,7 @@ Keep these layers separate: the first two are meant to be portable to a physical
 - Sleep follows `pet.clock`, which the device keeps on local time.
 - Changing the shape of `Pet` must not lose existing pets: bump the save version and convert old saves in `save.ts`.
 - The page must also work in a sandboxed frame: no `alert`/`confirm`, and storage may throw.
+- Inside Claude, the pet is shared between its owner's devices through the page's database, at `data/users/<id>/pet` (needs the `db` and `user` capabilities). `src/core/sync.ts` decides who wins and explains why. Write only when someone cares for the pet, never because time passed, and never before the server has answered.
+- Anything that changes the pet from a press must go through `cared()` in `main.ts`, or it will not be shared.
+- No sound: the owner does not want beeps.
 - See `ROADMAP.md` for what is done and next. Update it when a step lands.

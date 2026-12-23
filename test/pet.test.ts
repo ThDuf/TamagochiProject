@@ -4,7 +4,10 @@ import {
   play, RULES,
   scold, setClock, toggleLights, type Pet,
 } from '../src/core/pet';
-import { decode, encode } from '../src/core/save';
+import { decode, encode as encodeSave, type Link } from '../src/core/save';
+
+const LINK: Link = { rev: 'r1', seen: ['r0'], fresh: false };
+const encode = (pet: Pet, at: number) => encodeSave(pet, at, LINK);
 
 const MIN = 60_000;
 const NINE = 9 * HOUR;
@@ -252,20 +255,26 @@ describe('save', () => {
   const read = (text: string | null) => decode(text, NOW, () => NINE);
 
   it('round-trips', () => {
-    expect(read(encode(child(), 123))).toEqual({ version: 3, at: 123, pet: child() });
+    expect(read(encode(child(), 123))).toEqual({ version: 4, at: 123, pet: child(), link: LINK });
   });
 
-  it.each([null, '', '{', 'null', '{"version":4}', encode(child({ hunger: 9 }), 1), encode(child({ stage: 'toString' as never }), 1),
+  it.each([null, '', '{', 'null', '{"version":5}', encode(child({ hunger: 9 }), 1), encode(child({ stage: 'toString' as never }), 1),
     encode(child({ timers: {} as never }), 1), encode(child({ stage: 'teen' }), 1),
     encode(child({ stage: 'adult', form: 'budling' }), 1)])(
     'rejects %s',
     (text) => expect(read(text)).toBeNull(),
   );
 
+  it('keeps a version 3 pet, as one never shared before', () => {
+    const s = read(JSON.stringify({ version: 3, at: 123, pet: child() }))!;
+    expect(s).toMatchObject({ version: 4, at: 123, pet: child(), link: { seen: [], fresh: false } });
+    expect(read(JSON.stringify({ version: 3, at: 123, pet: egg() }))!.link.fresh).toBe(true);
+  });
+
   it('keeps a version 2 pet, which can then grow up', () => {
     const { form, stageMistakes, ...pet } = child({ stageTime: 4 * DAY, mistakes: 2, weight: 20 });
     const s = read(JSON.stringify({ version: 2, at: 123, pet }))!;
-    expect(s).toEqual({ version: 3, at: 123, pet: { ...pet, form: null, stageMistakes: 2 } });
+    expect(s).toMatchObject({ version: 4, at: 123, pet: { ...pet, form: null, stageMistakes: 2 } });
     expect(advance(s.pet, 1)).toMatchObject({ stage: 'teen', form: 'budling', weight: 20, dead: null });
   });
 

@@ -76,7 +76,7 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .hints { display: flex; width: min(100%, 330px); margin: 0 0 6px; min-height: 1.5em; font-weight: 600; text-align: center; }
 .hints span { flex: 1; }
 .small { font-size: 15px; }
-#notice:empty { display: none; }
+#notice:empty, #sync:empty { display: none; }
 .quiet {
   margin-top: 8px; min-height: 44px; padding: 0 12px; border: 0; background: none;
   color: inherit; font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer;
@@ -90,6 +90,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 dialog h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; line-height: 1.2; }
 dialog p { margin: 0 0 18px; }
 dialog form { display: flex; gap: 10px; }
+dialog .stacked { flex-direction: column; }
 dialog button {
   flex: 1; min-height: 44px; border: 0; border-radius: 12px; font: inherit; cursor: pointer;
   background: var(--shell); color: #2a0b08;

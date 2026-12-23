@@ -1,9 +1,11 @@
 import './style.css';
-import { decode, encode } from '../core/save';
-import { newEgg } from '../core/pet';
-import { Device, ICON_ORDER, timeOfDay, type Button } from '../device/device';
+import { decode, encode, type Link } from '../core/save';
+import { advance, newEgg } from '../core/pet';
+import { Device, ICON_ORDER, summary, timeOfDay, type Button } from '../device/device';
 import { HEIGHT, WIDTH } from '../device/frame';
 import { ICONS } from '../device/sprites';
+import { insideClaude, shareWithDevices } from './cloud';
+import { makeInstallable } from './install';
 
 // Adding #fast to the address runs time 60x faster, on a separate test pet
 // whose time stops while the page is closed.
@@ -14,6 +16,8 @@ const INK = '#23291c';
 const GHOST = 'rgba(35, 41, 28, 0.06)';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+
+const newRev = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 function read() {
   try {
@@ -29,7 +33,7 @@ function save(): void {
   lastSave = now;
   device.update(now);
   try {
-    localStorage.setItem(SAVE_KEY, encode(device.pet, now));
+    localStorage.setItem(SAVE_KEY, encode(device.pet, now, link));
   } catch {
     $('#notice').textContent = 'This browser is blocking storage, so your pet will be lost when you close the page.';
   }
@@ -41,6 +45,7 @@ const device = new Device(
   start && !fast ? start.at : Date.now(),
   fast ? 60 : 1,
 );
+let link: Link = start?.link ?? { rev: newRev(), seen: [], fresh: true };
 if (fast) $('#notice').textContent = 'Test mode: time runs 60 times faster.';
 
 // Drawing
@@ -93,9 +98,19 @@ function tick(): void {
 
 // Input
 
-function press(button: Button): void {
-  device.press(button, Date.now());
+/** To call when someone, not just time, changed the pet. */
+function cared(): void {
+  link = { ...link, rev: newRev(), fresh: false };
   save();
+  cloud?.changed();
+}
+
+function press(button: Button): void {
+  const now = Date.now();
+  device.update(now);
+  const before = JSON.stringify(device.pet);
+  device.press(button, now);
+  if (JSON.stringify(device.pet) !== before) cared();
   render();
 }
 
@@ -107,7 +122,7 @@ const dialog = $<HTMLDialogElement>('#confirm');
 
 addEventListener('keydown', (e) => {
   const key = e.key.toUpperCase();
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || dialog.open) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
   if (key !== 'A' && key !== 'B' && key !== 'C') return;
   const el = $(`[data-button="${key}"]`);
   el.classList.add('down');
@@ -117,7 +132,7 @@ addEventListener('keydown', (e) => {
 
 function startOver(): void {
   device.reset(Date.now());
-  save();
+  cared();
   render();
 }
 
@@ -134,12 +149,47 @@ dialog.addEventListener('close', () => {
 addEventListener('storage', (e) => {
   if (e.key !== SAVE_KEY) return;
   const other = decode(e.newValue, Date.now(), timeOfDay);
-  if (other) device.sync(other.pet, other.at);
+  if (!other) return;
+  device.sync(other.pet, other.at);
+  link = other.link;
   render();
 });
 addEventListener('pagehide', save);
 addEventListener('hashchange', () => location.reload());
 
+// Sharing between devices
+
+const choice = $<HTMLDialogElement>('#choose');
+
+const cloud = fast || !insideClaude ? null : shareWithDevices({
+  get: () => ({ text: encode(device.pet, Date.now(), link), link }),
+  setSeen(seen) {
+    link = { ...link, seen };
+    save();
+  },
+  adopt(other) {
+    device.sync(other.pet, other.at);
+    link = { rev: other.link.rev, seen: [other.link.rev], fresh: false };
+    save();
+    render();
+  },
+  read: (text) => decode(text, Date.now(), timeOfDay),
+  choose: (other) =>
+    new Promise((resolve) => {
+      $('#mine').textContent = summary(device.pet);
+      $('#theirs').textContent = summary(advance(other.pet, Date.now() - other.at));
+      choice.returnValue = '';
+      choice.addEventListener('close', () => {
+        const v = choice.returnValue;
+        resolve(v === 'mine' || v === 'theirs' ? v : null);
+      }, { once: true });
+      dialog.close();
+      choice.showModal();
+    }),
+  status: (text) => ($('#sync').textContent = text),
+});
+
 save();
 render();
 setInterval(tick, 100);
+if (!insideClaude) makeInstallable();

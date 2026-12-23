@@ -3,9 +3,27 @@ import {
   type Form, type Pet, type Stage,
 } from './pet';
 
+/** Where this copy of the pet stands, for sharing it between devices. See sync.ts. */
+export interface Link {
+  /** Changes each time someone does something to the pet. Time passing does not count. */
+  rev: string;
+  /** Recent revs this device has shared or received, oldest first. Empty if it never has. */
+  seen: string[];
+  /** True until someone first cares for the pet: nothing is lost by replacing it. */
+  fresh: boolean;
+}
+
 export interface Save {
-  version: 3;
+  version: 4;
   /** Wall-clock time (ms) the pet was last brought up to date. */
+  at: number;
+  pet: Pet;
+  link: Link;
+}
+
+/** Version 3 knew nothing of other devices. */
+interface SaveV3 {
+  version: 3;
   at: number;
   pet: Pet;
 }
@@ -32,8 +50,8 @@ interface SaveV1 {
   };
 }
 
-export const encode = (pet: Pet, at: number): string =>
-  JSON.stringify({ version: 3, at, pet } satisfies Save);
+export const encode = (pet: Pet, at: number, link: Link): string =>
+  JSON.stringify({ version: 4, at, pet, link } satisfies Save);
 
 const inRange = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
@@ -76,13 +94,21 @@ const FORMS: Record<Stage, readonly (Form | null)[]> = {
   adult: ['blossom', 'prickle', 'morel', 'thistle'],
 };
 
-const isV3 = (s: any): s is Save =>
-  s?.version === 3 && isCared(s) && FORMS[s.pet.stage as Stage].includes(s.pet.form) && isCount(s.pet.stageMistakes);
+const isGrown = (s: any): boolean =>
+  isCared(s) && FORMS[s.pet.stage as Stage].includes(s.pet.form) && isCount(s.pet.stageMistakes);
+
+const isV3 = (s: any): s is SaveV3 => s?.version === 3 && isGrown(s);
+
+const isRev = (v: unknown): boolean => typeof v === 'string' && v !== '';
+
+const isV4 = (s: any): s is Save =>
+  s?.version === 4 && isGrown(s) &&
+  isRev(s.link?.rev) && Array.isArray(s.link.seen) && s.link.seen.every(isRev) && typeof s.link.fresh === 'boolean';
 
 /** The longest absence the new neglect rules apply to for an old pet: too short to kill it. */
 const V1_GRACE = 8 * HOUR;
 
-function fromV1(s: SaveV1, now: number, timeOfDay: (at: number) => number): Save {
+function fromV1(s: SaveV1, now: number, timeOfDay: (at: number) => number): SaveV3 {
   const { sinceLoss, ...kept } = s.pet;
   const at = Math.max(s.at, now - V1_GRACE);
   const pet: Pet = {
@@ -94,10 +120,17 @@ function fromV1(s: SaveV1, now: number, timeOfDay: (at: number) => number): Save
   return { version: 3, at, pet };
 }
 
-const fromV2 = (s: SaveV2): Save => ({
+const fromV2 = (s: SaveV2): SaveV3 => ({
   version: 3,
   at: s.at,
   pet: { ...s.pet, form: null, stageMistakes: s.pet.mistakes },
+});
+
+const fromV3 = (s: SaveV3): Save => ({
+  version: 4,
+  at: s.at,
+  pet: s.pet,
+  link: { rev: `v3-${s.at}`, seen: [], fresh: s.pet.stage === 'egg' },
 });
 
 /**
@@ -108,9 +141,10 @@ export function decode(text: string | null, now: number, timeOfDay: (at: number)
   if (!text) return null;
   try {
     const s: unknown = JSON.parse(text);
-    if (isV3(s)) return s;
-    if (isV2(s)) return fromV2(s);
-    return isV1(s) ? fromV1(s, now, timeOfDay) : null;
+    if (isV4(s)) return s;
+    if (isV3(s)) return fromV3(s);
+    if (isV2(s)) return fromV3(fromV2(s));
+    return isV1(s) ? fromV3(fromV1(s, now, timeOfDay)) : null;
   } catch {
     return null;
   }
