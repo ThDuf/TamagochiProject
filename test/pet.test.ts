@@ -11,7 +11,7 @@ const encode = (pet: Pet, at: number) => encodeSave(pet, at, LINK);
 
 const MIN = 60_000;
 const NINE = 9 * HOUR;
-const egg = () => newEgg(NINE);
+const egg = () => newEgg(NINE, 'aaaaaaa');
 const baby = () => advance(egg(), RULES.egg.lasts!);
 /** A contented child at nine in the morning. */
 const child = (over: Partial<Pet> = {}): Pet => ({ ...egg(), stage: 'child', hunger: 4, happiness: 4, ...over });
@@ -255,26 +255,37 @@ describe('save', () => {
   const read = (text: string | null) => decode(text, NOW, () => NINE);
 
   it('round-trips', () => {
-    expect(read(encode(child(), 123))).toEqual({ version: 4, at: 123, pet: child(), link: LINK });
+    expect(read(encode(child(), 123))).toEqual({ version: 5, at: 123, pet: child(), link: LINK });
   });
 
-  it.each([null, '', '{', 'null', '{"version":5}', encode(child({ hunger: 9 }), 1), encode(child({ stage: 'toString' as never }), 1),
-    encode(child({ timers: {} as never }), 1), encode(child({ stage: 'teen' }), 1),
+  it.each([null, '', '{', 'null', '{"version":6}', encode(child({ hunger: 9 }), 1), encode(child({ stage: 'toString' as never }), 1),
+    encode(child({ timers: {} as never }), 1), encode(child({ stage: 'teen' }), 1), encode(child({ id: 'x' }), 1),
+    encode(child({ mate: 'morel' }), 1),
     encode(child({ stage: 'adult', form: 'budling' }), 1)])(
     'rejects %s',
     (text) => expect(read(text)).toBeNull(),
   );
 
+  it('keeps a version 4 pet and its link, with the same new id on every device', () => {
+    const { id, generation, parents, mate, visitors, ...pet } = child({ weight: 21 });
+    const text = JSON.stringify({ version: 4, at: 123, pet, link: LINK });
+    const s = read(text)!;
+    expect(s).toMatchObject({ version: 5, link: LINK, pet: { ...pet, generation: 1, parents: null, mate: null, visitors: [] } });
+    expect(s.pet.id).toMatch(/^[0-9a-z]{7}$/);
+    expect(read(text)).toEqual(s);
+    expect(read(encode(s.pet, 123))!.pet).toEqual(s.pet);
+  });
+
   it('keeps a version 3 pet, as one never shared before', () => {
     const s = read(JSON.stringify({ version: 3, at: 123, pet: child() }))!;
-    expect(s).toMatchObject({ version: 4, at: 123, pet: child(), link: { seen: [], fresh: false } });
+    expect(s).toMatchObject({ version: 5, at: 123, pet: { ...child(), id: expect.stringMatching(/^[0-9a-z]{7}$/) }, link: { seen: [], fresh: false } });
     expect(read(JSON.stringify({ version: 3, at: 123, pet: egg() }))!.link.fresh).toBe(true);
   });
 
   it('keeps a version 2 pet, which can then grow up', () => {
     const { form, stageMistakes, ...pet } = child({ stageTime: 4 * DAY, mistakes: 2, weight: 20 });
     const s = read(JSON.stringify({ version: 2, at: 123, pet }))!;
-    expect(s).toMatchObject({ version: 4, at: 123, pet: { ...pet, form: null, stageMistakes: 2 } });
+    expect(s).toMatchObject({ version: 5, at: 123, pet: { ...pet, id: expect.any(String), form: null, stageMistakes: 2 } });
     expect(advance(s.pet, 1)).toMatchObject({ stage: 'teen', form: 'budling', weight: 20, dead: null });
   });
 

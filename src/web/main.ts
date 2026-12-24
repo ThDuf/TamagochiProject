@@ -1,7 +1,8 @@
 import './style.css';
 import { decode, encode, type Link } from '../core/save';
 import { advance, newEgg } from '../core/pet';
-import { Device, ICON_ORDER, summary, timeOfDay, type Button } from '../device/device';
+import { readCode, visitCode, type Refusal } from '../core/visit';
+import { Device, ICON_ORDER, newId, summary, timeOfDay, type Button } from '../device/device';
 import { HEIGHT, WIDTH } from '../device/frame';
 import { ICONS } from '../device/sprites';
 import { insideClaude, shareWithDevices } from './cloud';
@@ -41,7 +42,7 @@ function save(): void {
 
 const start = read();
 const device = new Device(
-  start?.pet ?? newEgg(timeOfDay(Date.now())),
+  start?.pet ?? newEgg(timeOfDay(Date.now()), newId()),
   start && !fast ? start.at : Date.now(),
   fast ? 60 : 1,
 );
@@ -138,11 +139,66 @@ function startOver(): void {
 
 $('#new-egg').addEventListener('click', () => {
   if (device.pet.dead) return startOver();
+  $('#confirm-text').textContent = device.pet.mate
+    ? 'Your pet will move out, and its own egg will hatch next.'
+    : 'Your current pet will be gone for good.';
   dialog.returnValue = '';
   dialog.showModal();
 });
 dialog.addEventListener('close', () => {
   if (dialog.returnValue === 'reset') startOver();
+});
+
+// Visits
+
+const visits = $<HTMLDialogElement>('#visits');
+const invite = $<HTMLInputElement>('#invite');
+const guest = $<HTMLInputElement>('#guest');
+const visitNote = $('#visit-note');
+
+const REFUSALS: Record<Refusal | 'invalid' | 'expired', string> = {
+  invalid: 'That code is not right. Copy the whole code and try again.',
+  expired: 'That code is more than two days old. Ask your friend for a new one.',
+  self: 'That is your own pet. Send this code to a friend, and paste theirs.',
+  busy: 'Your pet cannot have visitors now: it must be hatched, awake and healthy.',
+  again: 'This friend already visited today. Try again tomorrow.',
+};
+
+function openVisits(code = ''): void {
+  const mine = visitCode(device.pet, Date.now());
+  // Inside Claude the page's address is of no use to a friend, so only the code is given.
+  invite.value = mine ? (insideClaude || !location.protocol.startsWith('http') ? mine : `${location.href.split('#')[0]}#${mine}`) : '';
+  $('#can-invite').hidden = !mine;
+  $('#cannot-invite').hidden = !!mine;
+  guest.value = code;
+  visitNote.textContent = '';
+  if (!visits.open) visits.showModal();
+}
+
+$('#visit').addEventListener('click', () => openVisits());
+$('#close-visits').addEventListener('click', () => visits.close());
+$('#copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(invite.value);
+    visitNote.textContent = 'Copied. Send it to your friend.';
+  } catch {
+    invite.focus();
+    invite.select();
+    visitNote.textContent = 'Copy the selected text and send it to your friend.';
+  }
+});
+$('#let-in').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const now = Date.now();
+  const visitor = readCode(guest.value, now);
+  const problem = typeof visitor === 'string' ? visitor : device.welcome(visitor, now);
+  if (problem) {
+    visitNote.textContent = REFUSALS[problem];
+    return;
+  }
+  cared();
+  visits.close();
+  render();
 });
 
 // Another tab took care of the pet: follow it.
@@ -193,3 +249,9 @@ save();
 render();
 setInterval(tick, 100);
 if (!insideClaude) makeInstallable();
+
+// Opened from a friend's link.
+if (location.hash.startsWith('#visit-')) {
+  openVisits(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname + location.search);
+}

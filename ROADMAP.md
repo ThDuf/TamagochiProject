@@ -27,6 +27,16 @@
 
 No sound, by choice.
 
-## 5. Optional: physical device
+## 5. More to do together (done)
+
+- [x] Second game: watch the pet's moves, then copy them
+- [x] Visits between friends' pets through a code; two adults have an egg, with a head start in life
+
+## Ideas
+
+- [ ] Same pet on all devices for the GitHub Pages copy, stored in a gist of the owner's
+- [ ] Album of past pets, and a secret character
+
+## 6. Optional: physical device
 
 - [ ] ESP32 with a small screen and three buttons

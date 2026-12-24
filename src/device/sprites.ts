@@ -1,4 +1,4 @@
-import type { Form } from '../core/pet';
+import type { Kind } from '../core/visit';
 import type { Sprite } from './frame';
 
 // Original characters. Side-looking sprites face left.
@@ -32,6 +32,23 @@ export const EGG_CRACKED: Sprite = [
   '..#......#..',
   '...######...',
 ];
+
+/** An egg with parents wears a heart. */
+export const EGG_FAMILY: Sprite = [
+  '....####....',
+  '..##....##..',
+  '.#........#.',
+  '.#..#.#...#.',
+  '#..#####...#',
+  '#..#####...#',
+  '#...###....#',
+  '#....#.....#',
+  '#..........#',
+  '.#........#.',
+  '..#......#..',
+  '...######...',
+];
+export const EGG_SMALL: Sprite = ['..##..', '.#..#.', '#.##.#', '#.##.#', '#....#', '.####.'];
 
 /** Seedling, the baby: a round seed with one leaf. */
 const BABY: readonly [Sprite, Sprite] = [
@@ -163,7 +180,7 @@ function look(body: Sprite, bob: number, eating: Record<number, string>, asleep:
   return { idle: [body, body.filter((_, y) => y !== bob)], eating: pose(eating), asleep: pose(asleep) };
 }
 
-export const LOOKS: Record<'baby' | 'child' | Form, Look> = {
+export const LOOKS: Record<Kind, Look> = {
   baby: { idle: BABY, eating: BABY_EATING, asleep: BABY[1] },
   child: { idle: CHILD, eating: CHILD_EATING, asleep: CHILD_ASLEEP },
 

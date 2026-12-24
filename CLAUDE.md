@@ -33,5 +33,7 @@ Keep these layers separate: the first two are meant to be portable to a physical
 - The page must also work in a sandboxed frame: no `alert`/`confirm`, and storage may throw.
 - Inside Claude, the pet is shared between its owner's devices through the page's database, at `data/users/<id>/pet` (needs the `db` and `user` capabilities). `src/core/sync.ts` decides who wins and explains why. Write only when someone cares for the pet, never because time passed, and never before the server has answered.
 - Anything that changes the pet from a press must go through `cared()` in `main.ts`, or it will not be shared.
+- Visits (`src/core/visit.ts`) use a code swapped by the owners, with no server. Codes refer to characters by position in `KINDS`: only add at the end, or codes from other versions break.
+- An egg from a visit waits in `mate` and hatches after its parent, so a visit never costs a pet.
 - No sound: the owner does not want beeps.
 - See `ROADMAP.md` for what is done and next. Update it when a step lands.

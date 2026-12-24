@@ -122,6 +122,15 @@ const TIMERS = [
 export type Timer = (typeof TIMERS)[number];
 
 export interface Pet {
+  /** Seven letters or digits, to recognise it on visits. */
+  id: string;
+  /** 1 for an egg from nowhere, one more than its parent for a family egg. */
+  generation: number;
+  parents: readonly [AdultForm, AdultForm] | null;
+  /** The visitor it had an egg with. The egg waits, and is the next one to hatch. */
+  mate: AdultForm | null;
+  /** Who came by lately, and when in the pet's life. */
+  visitors: readonly { id: string; life: number }[];
   stage: Stage;
   /** Null until the teen stage. */
   form: Form | null;
@@ -155,8 +164,14 @@ export function noTimers(): Record<Timer, number> {
   return Object.fromEntries(TIMERS.map((t) => [t, 0])) as Record<Timer, number>;
 }
 
-export function newEgg(clock: number): Pet {
+/** `id` must be seven random letters or digits. */
+export function newEgg(clock: number, id: string): Pet {
   return {
+    id,
+    generation: 1,
+    parents: null,
+    mate: null,
+    visitors: [],
     stage: 'egg',
     form: null,
     stageTime: 0,
@@ -178,7 +193,14 @@ export function newEgg(clock: number): Pet {
   };
 }
 
-const copy = (pet: Pet): Pet => ({ ...pet, timers: { ...pet.timers } });
+/** The egg that comes after this pet: its own, if it had one. */
+export function nextEgg(pet: Pet, clock: number, id: string): Pet {
+  const egg = newEgg(clock, id);
+  if (!pet.mate) return egg;
+  return { ...egg, generation: pet.generation + 1, parents: [pet.form as AdultForm, pet.mate] };
+}
+
+export const copy = (pet: Pet): Pet => ({ ...pet, timers: { ...pet.timers } });
 
 /** One year per day, as on the original toys. */
 export const age = (pet: Pet): number => Math.floor(pet.life / DAY);
@@ -277,9 +299,9 @@ function stageLength(p: Pet): number {
 function grow(p: Pet, next: Stage): void {
   const slept = isAsleep(p);
   if (p.stage === 'egg') {
-    // Newborns arrive wanting care.
-    p.hunger = 1;
-    p.happiness = 1;
+    // Newborns arrive wanting care; those with parents have a head start.
+    p.hunger = p.happiness = p.parents ? 2 : 1;
+    p.discipline = p.parents ? 1 : 0;
   }
   if (next === 'teen') p.form = nextTeen(p.stageMistakes);
   if (next === 'adult') p.form = nextAdult(p.form as TeenForm, p.stageMistakes, p.discipline);
@@ -341,8 +363,8 @@ const gainWeight = (p: Pet, by: number) => {
   p.weight = Math.min(MAX_WEIGHT, Math.max(MIN_WEIGHT, p.weight + by));
 };
 
-function cheerUp(p: Pet): void {
-  p.happiness = Math.min(MAX_HEARTS, p.happiness + 1);
+export function cheerUp(p: Pet, hearts = 1): void {
+  p.happiness = Math.min(MAX_HEARTS, p.happiness + hearts);
   p.timers.happinessCall = 0;
 }
 
@@ -371,12 +393,12 @@ export function feed(pet: Pet, food: Food): Pet | null {
 
 export const canPlay = (pet: Pet): boolean => isUp(pet) && pet.sick === 0;
 
-/** A finished game: good exercise, and fun if won. */
-export function play(pet: Pet, won: boolean): Pet | null {
+/** A finished game: good exercise, and fun if won. A win is worth one heart, or two if flawless. */
+export function play(pet: Pet, won: boolean, flawless = false): Pet | null {
   if (!canPlay(pet)) return null;
   const p = copy(pet);
   gainWeight(p, -1);
-  if (won) cheerUp(p);
+  if (won) cheerUp(p, flawless ? 2 : 1);
   return p;
 }
 

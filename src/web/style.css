@@ -90,6 +90,18 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 dialog h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; line-height: 1.2; }
 dialog p { margin: 0 0 18px; }
 dialog form { display: flex; gap: 10px; }
+.links { display: flex; gap: 8px; }
+#visits label { display: block; margin-bottom: 4px; font-weight: 600; }
+#visits .row { display: flex; gap: 8px; margin-bottom: 18px; }
+#visits .row button { flex: none; padding: 0 16px; }
+#visits form { display: block; }
+#visits #visit-note { min-height: 1.5em; margin: 0 0 6px; }
+#visits #close-visits { display: block; margin: 0 auto; background: none; color: inherit; }
+#visits input {
+  flex: 1; min-height: 44px; padding: 0 12px; border: 2px solid var(--trim); border-radius: 12px;
+  background: light-dark(#fff, #1f0c0e); color: inherit; font: inherit; font-size: 16px;
+}
+[hidden] { display: none !important; }
 dialog .stacked { flex-direction: column; }
 dialog button {
   flex: 1; min-height: 44px; border: 0; border-radius: 12px; font: inherit; cursor: pointer;

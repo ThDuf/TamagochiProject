@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pocket sprout pet</title>
-<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you care for the pet with three buttons: feed it, play a guessing game, clean up, turn off the lights, give medicine and scold it. Time passes even while the page is closed, and a neglected pet can die. The same pet follows you on every device. Similar to a Tamagotchi or digital pet.">
+<meta name="claude:search" content="A virtual pet game in the style of a 1990s keychain toy. An egg hatches on a small dot-matrix screen inside a yellow egg-shaped shell, and you care for the pet with three buttons: feed it, play two small games, clean up, turn off the lights, give medicine and scold it. Time passes even while the page is closed, and a neglected pet can die. Pets can visit each other through a code swapped with a friend, and two adults have an egg. Similar to a Tamagotchi or digital pet.">
 <meta name="theme-color" content="#e8503a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
@@ -44,15 +44,33 @@
   <p class="help small">On a keyboard, use A, B and C.</p>
   <p id="notice" class="help small" role="status"></p>
   <p id="sync" class="help small" role="status"></p>
-  <button type="button" id="new-egg" class="quiet">Start a new egg</button>
+  <div class="links">
+    <button type="button" id="visit" class="quiet">Visits</button>
+    <button type="button" id="new-egg" class="quiet">Start a new egg</button>
+  </div>
 </main>
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h2 id="confirm-title">Start a new egg?</h2>
-  <p>Your current pet will be gone for good.</p>
+  <p id="confirm-text"></p>
   <form method="dialog">
     <button value="cancel" autofocus>Keep my pet</button>
     <button value="reset" class="danger">New egg</button>
   </form>
+</dialog>
+<dialog id="visits" aria-labelledby="visits-title">
+  <h2 id="visits-title">Visits</h2>
+  <p>Swap codes with a friend so your pets can meet. If both are adults, they have an egg.</p>
+  <div id="can-invite">
+    <label for="invite">Send your pet to a friend</label>
+    <div class="row"><input id="invite" readonly><button type="button" id="copy">Copy</button></div>
+  </div>
+  <p id="cannot-invite">Your pet cannot go out now: it must be hatched and healthy.</p>
+  <form id="let-in">
+    <label for="guest">Paste your friend's code</label>
+    <div class="row"><input id="guest" autocomplete="off" autocapitalize="off" spellcheck="false" required><button>Let in</button></div>
+  </form>
+  <p id="visit-note" role="status"></p>
+  <button type="button" id="close-visits" class="quiet">Close</button>
 </dialog>
 <dialog id="choose" aria-labelledby="choose-title">
   <h2 id="choose-title">Which pet do you want to keep?</h2>
